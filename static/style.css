@@ -31,3 +31,34 @@ label.checkbox{display:flex;align-items:center;gap:6px}input[type=checkbox]{disp
 .history-detail dt{color:#555}
 .history-detail dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:650px){.history-list button{grid-template-columns:1fr 1fr;gap:6px 10px}}
+
+header,main{max-width:1100px}
+.steps{display:flex;gap:0;margin-bottom:20px;border-bottom:1px solid #ddd}
+.steps a{flex:1;text-decoration:none;text-align:center;color:#666;padding:12px 4px;border-bottom:3px solid transparent}
+.steps a[aria-current=step]{color:#111;font-weight:700;border-color:#111}
+.steps a[aria-disabled=true]{color:#777}
+.panel h2{margin:0 0 14px}
+.photo-pair,.history-search,.sample-pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.upload{min-width:0;margin:0;overflow-wrap:anywhere}
+.upload canvas{display:none;width:auto;max-width:100%;max-height:52vh;margin:10px auto 0;cursor:default}
+#adjust[data-editing=true] canvas{cursor:crosshair}
+#adjust .upload input{display:none}
+#adjust .upload label{margin:0}
+.next-row,.point-tools,.point-tools>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.next-row{justify-content:space-between;border-top:1px solid #ddd;padding-top:16px;margin-top:18px}
+.next-row .primary{width:auto;margin:0 0 0 auto}
+.point-tools{gap:10px 22px}
+button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true]{color:#fff;background:#222}
+.guide,.settings{border-block-start:1px solid #ddd;margin:18px 0;padding-top:14px}
+summary{cursor:pointer;font-weight:600}
+.guide p,.hint{line-height:1.55}
+#inputStatus,#status{font-size:14px}
+.error{color:#a00}
+.history-search input{max-width:100%}
+#resultImage{max-height:65vh;object-fit:contain}
+@media(max-width:650px){main,header{padding:14px}.panel{padding:14px}.history-search{grid-template-columns:1fr}.upload{padding:6px;font-size:12px}.point-tools button{font-size:13px}.photo-pair{gap:5px}.sample-pairs{gap:6px}.next-row button{font-size:14px}.steps a{font-size:14px}}
+.search-previews{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.search-previews figure{margin:0}
+.search-previews img{width:140px;height:90px;object-fit:contain;background:#f6f6f6}
+.search-previews figcaption{color:#555;font-size:12px}

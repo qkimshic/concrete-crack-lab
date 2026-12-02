@@ -1,4 +1,4 @@
-function initializeInspectionHistory(getResult, download) {
+function initializeInspectionHistory(getResult, download, getFiles, usePair) {
  const storageKey = 'concrete-crack-lab.inspections.v1';
  const form = document.getElementById('inspectionForm');
  const entryId = document.getElementById('inspectionCrackId');
@@ -10,6 +10,50 @@ function initializeInspectionHistory(getResult, download) {
  const status = document.getElementById('historyStatus');
  const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
  let selectedId = '';
+ const photoStatus=document.getElementById('photoSearchStatus');
+ const photoInput=document.getElementById('historyPhoto');
+ let queryFile=null, hits=null, queryVersion=0, renderVersion=0;
+ const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('crack-inspections'):null;
+ channel?.addEventListener('message',()=>queryFile?searchPhoto(queryFile):render());
+ function clearPhoto(){
+  queryVersion++;queryFile=null;hits=null;photoInput.value='';photoStatus.textContent='';
+  document.getElementById('queryTools').hidden=true;
+ }
+ async function allRecords(){
+  const old=read();
+  const saved=await PhotoSearch.get('records');
+  const indexed=new Set(saved.map(r=>r.id));
+  return [...old.filter(r=>!indexed.has(r.id)),...saved];
+ }
+ async function searchPhoto(file){
+  const version=++queryVersion;
+  queryFile=file||null;
+  if(!queryFile){clearPhoto();render();return;}
+  selectedId='';hits=new Map();render();
+  document.getElementById('queryTools').hidden=false;
+  photoStatus.textContent='저장된 사진을 대조하는 중…';
+  try{
+   const records=await allRecords();
+   const n=records.filter(r=>r.visual).length;
+   const found=n?await PhotoSearch.rank(queryFile,records,()=>version===queryVersion):new Map();
+   if(version!==queryVersion)return;
+   hits=found;
+   photoStatus.textContent=n?(hits.size?'같은 부위로 추정되는 기록입니다. 위치와 사진을 확인하세요.':'일치하는 기록을 찾지 못했습니다. 같은 벽면이 넓게 보이는 사진으로 다시 검색하세요.'):'사진으로 검색할 수 있는 기록이 없습니다. 분석 결과를 먼저 저장하세요.';
+   if(n<records.length)photoStatus.textContent+=' 예전 기록은 ID나 위치로 찾아 마지막 촬영 사진을 연결하세요.';
+  }catch(error){
+   if(version!==queryVersion)return;
+   photoStatus.textContent=error.message||'사진을 검색할 수 없습니다.';
+  }
+  render();
+ }
+ photoInput.onchange=()=>searchPhoto(photoInput.files[0]);
+ document.getElementById('searchCurrent').onclick=()=>{
+  const file=getFiles().current;
+  if(!file){photoStatus.textContent='먼저 현재 사진을 입력하거나 검색할 사진을 선택하세요.';return;}
+  photoInput.value='';
+  searchPhoto(file);
+ };
+ document.getElementById('clearQuery').onclick=()=>{clearPhoto();render();};
  const statusLabels = {
   withheld: '판단 보류',
   review: '변화 후보 확인 필요',
@@ -64,45 +108,90 @@ function initializeInspectionHistory(getResult, download) {
   const save = element('button', '기록 JSON 저장');
   save.type = 'button';
   save.onclick = () => {
-   const {analysis, ...inspection} = entry;
+   const {analysis, visual, ...inspection} = entry;
    const data = JSON.stringify({...analysis, inspection}, null, 2);
    download(new Blob([data], {type: 'application/json'}), 'crack-inspection.json');
   };
   const remove = element('button', '기록 삭제');
   remove.type = 'button';
-  remove.onclick = () => {
+  remove.onclick = async () => {
    if (!window.confirm('선택한 점검 기록을 삭제할까요?')) return;
    try {
-    write(read().filter(record => record.id !== entry.id));
+    const old=read();
+    if(old.some(r=>r.id===entry.id))write(old.filter(r=>r.id!==entry.id));
+    if(entry.visual)await PhotoSearch.remove(entry.id);
+    channel?.postMessage('changed');
     selectedId = '';
     render();
    } catch {
     status.textContent = '점검 기록을 삭제할 수 없습니다.';
    }
   };
+  if(queryFile&&entry.visual){
+   const compare=element('button','이 기록과 새 사진 비교');
+   compare.onclick=async()=>{
+    const file=queryFile;
+    try{
+     const previous=await PhotoSearch.get('originals',entry.id);
+     if(!previous)throw Error('이 기록의 마지막 사진을 찾을 수 없습니다.');
+     await usePair(previous,file,entry);
+    }catch(error){photoStatus.textContent=error.message;}
+   };
+   buttons.append(compare);
+  }
+  if(!entry.visual){
+   const label=element('label','기존 기록에 마지막 촬영 사진 연결');
+   const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';
+   input.onchange=async()=>{
+    const file=input.files[0];if(!file)return;
+    input.disabled=true;
+    try{
+     await PhotoSearch.save(entry,{reference:file,current:file});
+     channel?.postMessage('changed');
+     photoStatus.textContent='기록에 사진을 연결했습니다.';
+     render();
+    }catch(error){photoStatus.textContent=error.message||'사진을 연결할 수 없습니다.';input.disabled=false;}
+   };
+   label.append(input);buttons.append(label);
+  }
   buttons.append(save, remove);
   detail.replaceChildren(element('h3', entry.crack_id), fields, buttons);
   detail.hidden = false;
+  if(queryFile&&entry.visual){
+   const compared=document.createElement('div');compared.className='search-previews';detail.prepend(compared);
+   const query=queryFile;
+   PhotoSearch.get('originals',entry.id).then(photo=>{
+    if(!compared.isConnected||!photo)return;
+    for(const [file,label] of [[photo,'기록의 마지막 사진'],[query,'검색 사진']]){
+     const figure=document.createElement('figure'),img=document.createElement('img');
+     const url=URL.createObjectURL(file);
+     img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.alt=label;img.src=url;
+     figure.append(img,element('figcaption',label));compared.append(figure);
+    }
+   }).catch(()=>{});
+  }
  }
 
- function render(focusSelected = false) {
+ async function render(focusSelected = false) {
+  const version=++renderVersion;
   list.replaceChildren();
   detail.hidden = true;
   detail.replaceChildren();
   let records;
   try {
-   records = read();
+   records = await allRecords();
+   if(version!==renderVersion)return;
   } catch {
    status.textContent = '브라우저의 점검 기록을 불러올 수 없습니다.';
    return;
   }
   const query = search.value.trim().toLocaleLowerCase();
   const date = r => r.analysis.metadata.current_date || r.saved_at.slice(0,10);
-  const matching = records.filter(record => [record.crack_id, record.analysis.metadata.location]
+  const matching = records.filter(record=>!hits||hits.has(record.id)).filter(record => [record.crack_id, record.analysis.metadata.location]
    .some(value => String(value || '').toLocaleLowerCase().includes(query)))
-   .sort((a,b) => date(b).localeCompare(date(a)) || b.saved_at.localeCompare(a.saved_at));
+   .sort((a,b) => (hits?(hits.get(b.id)-hits.get(a.id)):0) || date(b).localeCompare(date(a)) || b.saved_at.localeCompare(a.saved_at));
   status.textContent = matching.length ? `${matching.length}건` :
-   query ? '검색 결과가 없습니다.' : '저장된 점검 기록이 없습니다.';
+   query||hits ? '검색 결과가 없습니다.' : '저장된 점검 기록이 없습니다.';
   for (const entry of matching) {
    const item = document.createElement('li');
    const button = document.createElement('button');
@@ -126,7 +215,7 @@ function initializeInspectionHistory(getResult, download) {
  }
 
  form.addEventListener('input', () => { saveStatus.textContent = ''; });
- form.onsubmit = event => {
+ form.onsubmit = async event => {
   event.preventDefault();
   saveStatus.textContent = '';
   const result = getResult();
@@ -135,6 +224,10 @@ function initializeInspectionHistory(getResult, download) {
    saveStatus.textContent = result ? '균열 ID를 입력하세요.' : '먼저 분석을 실행하세요.';
    return;
   }
+  const saveButton=document.getElementById('saveInspectionButton');
+  if(saveButton.disabled)return;
+  saveButton.disabled=true;
+  saveStatus.textContent='점검 기록을 저장하는 중…';
   const {images, ...analysis} = result;
   const record = {
    id: crypto.randomUUID(),
@@ -144,16 +237,18 @@ function initializeInspectionHistory(getResult, download) {
    analysis
   };
   try {
-   write([...read(), record]);
+   await PhotoSearch.save(record,getFiles());
+   channel?.postMessage('changed');
   } catch {
    saveStatus.textContent = '브라우저에 저장할 수 없습니다. 분석 기록 JSON을 내려받으세요.';
    return;
-  }
-  selectedId = record.id;
+  }finally{saveButton.disabled=false;}
+  clearPhoto();selectedId = record.id;
   search.value = '';
   render();
   const link = element('a', '점검 이력에서 열기');
   link.href = '#inspectionHistory';
+  link.onclick=event=>{event.preventDefault();document.getElementById('inspectionHistory').scrollIntoView();};
   saveStatus.replaceChildren(document.createTextNode('점검 기록을 저장했습니다. '), link);
   action.value = '';
  };

@@ -10,11 +10,13 @@ const canvasIds={reference:'refCanvas',current:'curCanvas'};
 const isManual=()=>$('mode').value.startsWith('manual');
 const pointLimit=()=>10;
 function updatePointStatus(){const n=pointLimit();$('pointStatus').textContent=`이전 ${points.reference.length}/${n} · 현재 ${points.current.length}/${n}`;}
-function status(t,cls=''){$('status').textContent=t;$('status').className=cls;}
+function status(t,cls=''){
+ for(const id of ['status','inputStatus']){$(id).textContent=t;$(id).className=cls;}
+}
 function invalidate(){revision++;if(result){result=null;$('result').hidden=true;$('empty').hidden=false;status('입력 또는 조정값이 변경되었습니다. 다시 분석하세요.','stale');}}
 function updateCheckControls(){
  const {reference,current}=checkpoints;
- $('checkControls').hidden=$('photoAction').value!=='check'&&!reference.length&&!current.length;
+ $('checkControls').hidden=$('photoAction').value!=='check';
  $('checkCount').textContent=`이전 ${reference.length}/2 · 현재 ${current.length}/2`;
  $('undoCheckReference').disabled=!reference.length;
  $('undoCheckCurrent').disabled=!current.length;
@@ -78,7 +80,7 @@ function rejectFileSelection(key){
  invalidate();renderPhotos();
 }
 async function load(key,file){
- if(!file)return;
+ if(!file)return false;
  photoRevision++;
  const request=++photoRequests[key];
  if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>10485760){
@@ -93,7 +95,7 @@ async function load(key,file){
   points[key]=[];microRegions[key]=null;regionStarts[key]=null;
   clearSampleMetadata();clearCheckpoints();invalidate();
   showPhotoInfo(key,file,image);renderPhotos();
-  status('사진 입력 완료. 조정값을 확인하고 분석하세요.');
+  status('사진 입력 완료.');return true;
  }catch{
   if(request===photoRequests[key]){rejectFileSelection(key);status('이미지를 읽을 수 없습니다.','error');}
  }
@@ -118,6 +120,7 @@ for(const key of photoKeys){
  area.ondrop=event=>{event.preventDefault();area.classList.remove('drag');load(key,event.dataTransfer.files[0]);};
  $(canvasIds[key]).onclick=event=>{
   const action=$('photoAction').value;
+  if(step!==2||action==='idle'||busy)return;
   if(action==='micro'){selectMicroRegion(key,event);return;}
   if(action==='check'){
    if(checkpoints[key].length>=2)return;
@@ -126,7 +129,7 @@ for(const key of photoKeys){
    if(!isManual()||points[key].length>=pointLimit())return;
    points[key].push(photoPosition(event));updatePointStatus();
   }
-  invalidate();render(key);
+  invalidate();render(key);editGuidance();
  };
 }
 $('clearChecks').onclick=()=>{clearCheckpoints();renderPhotos();invalidate();};
@@ -224,7 +227,7 @@ async function loadExample(example){
    syncFileSelection(key,file);showPhotoInfo(key,file,image);
   }
   $('reference_date').value='';$('current_date').value='';$('location').value=example.location||'';
-  sample=example.label;$('photoAction').value='points';
+  sample=example.label;setEditing('idle');
   renderPhotos();status('실제 균열 사진을 불러왔습니다.');
  }catch(error){status(error.message||'실제 사진을 불러오지 못했습니다.','error');}
  finally{loadingExample=false;updateBusyControls();}
@@ -332,6 +335,7 @@ function fineAnalysis(){
 }
 $('analyze').onclick=async()=>{
  if(busy||loadingExample)return;
+ if($('photoAction').value!=='idle'){status('점 또는 영역 입력을 완료하세요.','error');return;}
  if(!files.reference||!files.current){status('이전 사진과 현재 사진을 모두 입력하세요.','error');return;}
  if(isManual()&&(points.reference.length<2||points.reference.length!==points.current.length)){
   status('각 사진에 같은 수의 대응점을 2~10쌍 지정하세요.','error');return;
@@ -367,7 +371,7 @@ $('analyze').onclick=async()=>{
    canvas.getContext('2d').putImageData(new ImageData(pixels.data,pixels.width,pixels.height),0,0);
    data.images[key]=canvas.toDataURL('image/png');
   }
-  result=data;display();status('분석 완료. 특징점 대응과 검출 영역을 함께 확인하세요.');
+  result=data;display();if(step===2)navigate(3);status('분석 완료. 특징점 대응과 검출 영역을 함께 확인하세요.');
  }catch(error){status(error.message,'error');}
  finally{busy=false;updateBusyControls();}
 };
@@ -391,7 +395,7 @@ $('downloadCsv').onclick=()=>{
  const csv='\ufeff측정항목,값\n'+Object.entries(rows).map(([k,v])=>`${k},${v??''}`).join('\n');
  download(new Blob([csv],{type:'text/csv;charset=utf-8'}),'crack-measurements.csv');
 };
-initializeInspectionHistory(()=>result,download);
+
 
 function photoData(key){const im=photos[key],scale=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*scale);c.height=Math.round(im.naturalHeight*scale);const ctx=c.getContext('2d');ctx.drawImage(im,0,0,c.width,c.height);return ctx.getImageData(0,0,c.width,c.height);}
 
@@ -421,3 +425,95 @@ for(const [id,key] of [['clearMicroReference','reference'],['clearMicroCurrent',
 for(const id of ['microThreshold','microMinimum','microDirection','microLongest','includeFine'])$(id).oninput=()=>{$('microThresholdVal').textContent=$('microThreshold').value;invalidate()};
 function nativePhotoData(key){const im=photos[key],c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return c.getContext('2d').getImageData(0,0,c.width,c.height)}
 updateRoiStatus();updateCheckControls();
+
+let step=1;
+const screens=['input','adjust','results'];
+const photoSlot=document.createComment('photo-pair');
+$('photoPair').before(photoSlot);
+function navigate(number, push=true){
+ if(number>=2&&(!photos.reference||!photos.current||loadingExample)){
+  number=1;status('이전 사진과 현재 사진을 모두 선택하세요.','error');
+ }
+ if(number===3&&!result){number=2;status('다음 버튼을 눌러 분석을 실행하세요.');}
+ const changed=step!==number;
+ step=number;
+ screens.forEach((id,i)=>{
+  $(id).hidden=i+1!==step;
+  const tab=document.querySelector('[data-step="'+(i+1)+'"]');
+  if(i+1===step)tab.setAttribute('aria-current','step');else tab.removeAttribute('aria-current');
+ });
+ if(step===2)$('adjustPhotos').append($('photoPair'));else photoSlot.after($('photoPair'));
+ if(step!==2)setEditing('idle');
+ const hash='#'+screens[step-1];
+ if(location.hash!==hash)history[push?'pushState':'replaceState'](null,'',hash);
+ if(changed){$(screens[step-1]).querySelector('h2').focus({preventScroll:true});window.scrollTo(0,0);}
+}
+function editGuidance(){
+ const mode=$('photoAction').value;
+ const counts=list=>'이전 '+list.reference.length+'개 · 현재 '+list.current.length+'개';
+ $('editHint').textContent=({
+  idle:'점을 수정하려면 입력 버튼을 선택하세요.',
+  points:'두 사진의 같은 위치를 같은 번호로 지정하세요. '+counts(points)+' (2~10쌍)',
+  check:'특징점과 겹치지 않는 두 지점을 V1, V2 순서로 지정하세요. '+counts(checkpoints),
+  micro:'같은 사진에서 보완할 영역의 대각선 모서리 두 곳을 누르세요.'
+ })[mode];
+}
+function setEditing(mode){
+ $('photoAction').value=mode;
+ $('manualHelp').hidden=mode!=='points';$('checkControls').hidden=mode!=='check';
+ $('roiControls').hidden=mode!=='micro';$('adjust').dataset.editing=String(mode!=='idle');
+ for(const [id,value] of [['startPoints','points'],['startChecks','check'],['editRegion','micro']]){
+  $(id).setAttribute('aria-pressed',String(value===mode));$(id).disabled=mode!=='idle'&&value!==mode;
+ }
+ $('endPoints').disabled=mode!=='points';$('endChecks').disabled=mode!=='check';
+ $('mode').disabled=mode!=='idle';
+ $('editRegion').textContent=mode==='micro'?'보완 영역 입력 완료':'보완 영역 지정';
+ for(const key of photoKeys)regionStarts[key]=null;
+ renderPhotos();editGuidance();
+}
+$('startPoints').onclick=()=>{
+ if(!isManual()){$('mode').value='manual';$('mode').onchange();}
+ setEditing('points');
+};
+$('startChecks').onclick=()=>setEditing('check');
+$('endPoints').onclick=()=>{
+ if(points.reference.length<2||points.reference.length!==points.current.length){
+  $('editHint').textContent='두 사진에 같은 수의 특징점을 2~10쌍 지정하세요.';return;
+ }
+ setEditing('idle');
+};
+$('endChecks').onclick=()=>{
+ const n=checkpoints.reference.length;
+ if(n!==checkpoints.current.length||(n!==0&&n!==2)){
+  $('editHint').textContent='두 사진에 고정점을 두 쌍 지정하거나 모두 지우세요.';return;
+ }
+ setEditing('idle');
+};
+$('editRegion').onclick=()=>setEditing($('photoAction').value==='micro'?'idle':'micro');
+for(const id of ['undoReference','undoCurrent','clearPoints','clearChecks','undoCheckReference','undoCheckCurrent']){
+ $(id).addEventListener('click',editGuidance);
+}
+$('mode').addEventListener('change',()=>setEditing('idle'));
+$('toAdjust').onclick=()=>navigate(2);
+document.querySelectorAll('[data-step],[data-back]').forEach(node=>node.onclick=e=>{
+ e.preventDefault();navigate(Number(node.dataset.step||node.dataset.back));
+});
+function followLocation(){
+ if(location.hash==='#inspectionHistory')return;
+ const index=screens.indexOf(location.hash.slice(1));
+ navigate(index<0?1:index+1,false);
+}
+window.addEventListener('popstate',followLocation);
+setEditing('idle');followLocation();
+
+initializeInspectionHistory(()=>result,download,()=>({...files}),async(previous,current,record)=>{
+ if(busy||loadingExample)throw Error('분석이 끝난 뒤 다시 선택하세요.');
+ navigate(1);
+ const loaded=await Promise.all([load('reference',previous),load('current',current)]);
+ if(loaded.some(ok=>!ok))throw Error('비교 사진을 불러올 수 없습니다.');
+ $('mode').value='auto';$('mode').onchange();$('reset').click();
+ $('reference_date').value=record.analysis.metadata.current_date||'';
+ $('current_date').value='';$('location').value=record.analysis.metadata.location||'';
+ $('inspectionCrackId').value=record.crack_id;
+ status('기록의 마지막 사진과 새 사진을 불러왔습니다. 다음을 눌러 조정하세요.');
+});
