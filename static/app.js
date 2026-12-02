@@ -71,20 +71,27 @@ function clearSampleMetadata(){
  updatePathOption(false);
  for(const field of ['reference_date','current_date','location'])$(field).value='';
 }
-function rejectFileSelection(key){
- if(syncFileSelection(key,files[key]))return;
+function clearPhoto(key){
+ syncFileSelection(key,null);
  delete files[key];delete photos[key];points[key]=[];microRegions[key]=null;regionStarts[key]=null;
  clearSampleMetadata();clearCheckpoints();
  $(canvasIds[key]).style.display='none';
- $(key==='reference'?'refName':'curName').textContent=key==='reference'?'사진을 선택하거나 여기에 놓으세요':'JPG · PNG · WEBP / 각 10MB 이하';
+ $(key==='reference'?'refName':'curName').textContent='사진을 선택하거나 여기에 놓으세요';
  invalidate();renderPhotos();
+}
+function loadUserPhoto(key,file){
+ if(!file)return;
+ clearPhoto(key);
+ const loaded=load(key,file);
+ if(key==='current')inspectionHistory.searchPhoto(file);
+ return loaded;
 }
 async function load(key,file){
  if(!file)return false;
  photoRevision++;
  const request=++photoRequests[key];
  if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>10485760){
-  rejectFileSelection(key);
+  clearPhoto(key);
   status('JPG, PNG, WEBP 형식의 10MB 이하 사진을 사용하세요.','error');return;
  }
  invalidate();
@@ -97,7 +104,7 @@ async function load(key,file){
   showPhotoInfo(key,file,image);renderPhotos();
   status('사진 입력 완료.');return true;
  }catch{
-  if(request===photoRequests[key]){rejectFileSelection(key);status('이미지를 읽을 수 없습니다.','error');}
+  if(request===photoRequests[key]){clearPhoto(key);status('이미지를 읽을 수 없습니다.','error');}
  }
 }
 async function decodePhoto(file){
@@ -113,11 +120,11 @@ function photoPosition(event){
  return [normalize((event.clientX-box.left)/box.width),normalize((event.clientY-box.top)/box.height)];
 }
 for(const key of photoKeys){
- $(key).onchange=event=>load(key,event.target.files[0]);
+ $(key).onchange=event=>loadUserPhoto(key,event.target.files[0]);
  const area=$(key).closest('.upload');
  area.ondragover=event=>{event.preventDefault();area.classList.add('drag');};
  area.ondragleave=()=>area.classList.remove('drag');
- area.ondrop=event=>{event.preventDefault();area.classList.remove('drag');load(key,event.dataTransfer.files[0]);};
+ area.ondrop=event=>{event.preventDefault();area.classList.remove('drag');loadUserPhoto(key,event.dataTransfer.files[0]);};
  $(canvasIds[key]).onclick=event=>{
   const action=$('photoAction').value;
   if(step!==2||action==='idle'||busy)return;
@@ -518,7 +525,7 @@ function followLocation(){
 window.addEventListener('popstate',followLocation);
 setEditing('idle');followLocation();
 
-initializeInspectionHistory(()=>result,download,()=>({...files}),async(previous,current,record)=>{
+const inspectionHistory=initializeInspectionHistory(()=>result,download,()=>({...files}),async(previous,current,record)=>{
  if(busy||loadingExample)throw Error('분석이 끝난 뒤 다시 선택하세요.');
  navigate(1);
  const loaded=await Promise.all([load('reference',previous),load('current',current)]);

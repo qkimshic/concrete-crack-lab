@@ -29,20 +29,22 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
   const version=++queryVersion;
   queryFile=file||null;
   if(!queryFile){clearPhoto();render();return;}
-  selectedId='';hits=new Map();render();
+  selectedId='';hits=new Map();search.value='';render();
   document.getElementById('queryTools').hidden=false;
-  photoStatus.textContent='저장된 사진을 대조하는 중…';
+  const name=file.name;
+  photoStatus.textContent=`${name} · 저장된 사진을 대조하는 중…`;
   try{
    const records=await allRecords();
    const n=records.filter(r=>r.visual).length;
    const found=n?await PhotoSearch.rank(queryFile,records,()=>version===queryVersion):new Map();
    if(version!==queryVersion)return;
    hits=found;
-   photoStatus.textContent=n?(hits.size?'같은 부위로 추정되는 기록입니다. 위치와 사진을 확인하세요.':'일치하는 기록을 찾지 못했습니다. 같은 벽면이 넓게 보이는 사진으로 다시 검색하세요.'):'사진으로 검색할 수 있는 기록이 없습니다. 분석 결과를 먼저 저장하세요.';
+   const message=n?(hits.size?`같은 부위 후보 ${hits.size}건`:'일치하는 기록이 없습니다. (0건)'):'사진으로 검색할 수 있는 기록이 없습니다. 분석 결과를 먼저 저장하세요.';
+   photoStatus.textContent=`${name} · ${message}`;
    if(n<records.length)photoStatus.textContent+=' 예전 기록은 ID나 위치로 찾아 마지막 촬영 사진을 연결하세요.';
   }catch(error){
    if(version!==queryVersion)return;
-   photoStatus.textContent=error.message||'사진을 검색할 수 없습니다.';
+   photoStatus.textContent=`${name} · ${error.message||'사진을 검색할 수 없습니다.'}`;
   }
   render();
  }
@@ -132,7 +134,8 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
    compare.onclick=async()=>{
     const file=queryFile;
     try{
-     const previous=await PhotoSearch.get('originals',entry.id);
+     const previous=await PhotoSearch.lastPhoto(entry.id);
+     if(queryFile!==file||!hits?.has(entry.id))return;
      if(!previous)throw Error('이 기록의 마지막 사진을 찾을 수 없습니다.');
      await usePair(previous,file,entry);
     }catch(error){photoStatus.textContent=error.message;}
@@ -160,7 +163,7 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
   if(queryFile&&entry.visual){
    const compared=document.createElement('div');compared.className='search-previews';detail.prepend(compared);
    const query=queryFile;
-   PhotoSearch.get('originals',entry.id).then(photo=>{
+   PhotoSearch.lastPhoto(entry.id).then(photo=>{
     if(!compared.isConnected||!photo)return;
     for(const [file,label] of [[photo,'기록의 마지막 사진'],[query,'검색 사진']]){
      const figure=document.createElement('figure'),img=document.createElement('img');
@@ -190,8 +193,9 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
   const matching = records.filter(record=>!hits||hits.has(record.id)).filter(record => [record.crack_id, record.analysis.metadata.location]
    .some(value => String(value || '').toLocaleLowerCase().includes(query)))
    .sort((a,b) => (hits?(hits.get(b.id)-hits.get(a.id)):0) || date(b).localeCompare(date(a)) || b.saved_at.localeCompare(a.saved_at));
-  status.textContent = matching.length ? `${matching.length}건` :
-   query||hits ? '검색 결과가 없습니다.' : '저장된 점검 기록이 없습니다.';
+
+  status.textContent = matching.length ? `${hits?'검색 결과':'기록'} ${matching.length}건` :
+   hits ? '' : query ? '검색 결과가 없습니다.' : '저장된 점검 기록이 없습니다.';
   for (const entry of matching) {
    const item = document.createElement('li');
    const button = document.createElement('button');
@@ -258,4 +262,5 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
   if (event.key === storageKey || event.key === null) render();
  });
  render();
+ return {searchPhoto};
 }

@@ -89,46 +89,98 @@ const PhotoSearch = (() => {
     }
     v.delete();
    }
-   if(unique.size<8)return 0;
    const src=[],dst=[];
    for(const m of unique.values()){
     src.push(a.xy[m.queryIdx*2],a.xy[m.queryIdx*2+1]);dst.push(b.xy[m.trainIdx*2],b.xy[m.trainIdx*2+1]);
    }
-   const coords=v=>own(cv.matFromArray(unique.size,1,cv.CV_32FC2,v));
-   const mask=own(new cv.Mat());
-   const H=own(cv.findHomography(coords(src),coords(dst),cv.RANSAC,4,mask));
-   if(H.empty())return 0;
-   const hits=mask.data.reduce((sum,v)=>sum+(v?1:0),0);
-   if(hits<8||hits/unique.size<.35)return 0;
-   function spread(points,image){
-    const pts=points.filter((_,i)=>mask.data[i>>1]);
-    const hull=own(new cv.Mat());
-    cv.convexHull(own(cv.matFromArray(pts.length/2,1,cv.CV_32FC2,pts)),hull);
-    return cv.contourArea(hull)/(image.width*image.height);
-   }
-   if(Math.min(spread(src,a),spread(dst,b))<.004)return 0;
-   return hits;
+   return geometry(a,b,src,dst,8,.35,.004,own);
   });
+ }
+ function geometry(a,b,src,dst,minimum,ratio,area,own){
+  const count=src.length/2;
+  if(count<minimum)return 0;
+  const coords=values=>own(cv.matFromArray(values.length/2,1,cv.CV_32FC2,values));
+  const mask=own(new cv.Mat());
+  const H=own(cv.findHomography(coords(src),coords(dst),cv.RANSAC,4,mask));
+  if(H.empty())return 0;
+  const hits=mask.data.reduce((sum,v)=>sum+(v?1:0),0);
+  if(hits<minimum||hits/count<ratio)return 0;
+  function spread(points,image){
+   const pts=points.filter((_,i)=>mask.data[i>>1]);
+   const hull=own(new cv.Mat());
+   cv.convexHull(coords(pts),hull);
+   return cv.contourArea(hull)/(image.width*image.height);
+  }
+  return Math.min(spread(src,a),spread(dst,b))>=area?hits:0;
+ }
+ function modelMatches(a,b) {
+  const rows=a.xy.length/2, cols=b.xy.length/2;
+  if(Math.min(rows,cols)<12)return 0;
+  const left=new Int32Array(rows).fill(-1), right=new Int32Array(cols).fill(-1);
+  const rightScore=new Float32Array(cols).fill(-Infinity);
+  for(let i=0;i<rows;i++){
+   let top=-Infinity,second=-Infinity,index=-1;
+   for(let j=0;j<cols;j++){
+    let score=0;
+    for(let k=0;k<64;k++)score+=a.descriptors[i*64+k]*b.descriptors[j*64+k];
+    if(score>rightScore[j]){
+     rightScore[j]=score;
+     right[j]=i;
+    }
+    if(score>top){second=top;top=score;index=j;}
+    else if(score>second)second=score;
+   }
+   if(top>=.72&&top-second>=.035)left[i]=index;
+  }
+  const src=[],dst=[];
+  for(let i=0;i<rows;i++){
+   const j=left[i];
+   if(j<0||right[j]!==i)continue;
+   src.push(a.xy[i*2],a.xy[i*2+1]);dst.push(b.xy[j*2],b.xy[j*2+1]);
+  }
+  return withMats(own=>geometry(a,b,src,dst,12,.45,.006,own));
+ }
+ const modelCache=new Map();
+ function learned(cacheKey,file) {
+  if(modelCache.has(cacheKey))return modelCache.get(cacheKey);
+  const pending=decodePhoto(file).then(image=>CrackPhotoModel.describe(image));
+  modelCache.set(cacheKey,pending);
+  if(modelCache.size>20)modelCache.delete(modelCache.keys().next().value);
+  pending.catch(()=>modelCache.delete(cacheKey));
+  return pending;
  }
  async function save(record,files){
   const ref=await describe(files.reference);
   const cur=files.current===files.reference?ref:await describe(files.current);
   await write(record.id,{records:{...record,visual:[ref,cur].map(({bins,digest})=>({bins,digest}))},
-   features:[ref,cur],originals:files.current});
+   features:[ref,cur],originals:{reference:files.reference,current:files.current}});
  }
  async function rank(file,records,current){
   const query=await describe(file);
   const shortlist=records.filter(r=>r.visual).map(r=>({id:r.id,score:Math.max(...r.visual.map(v=>affinity(query,v)))})).sort((a,b)=>b.score-a.score);
   const hits=new Map();
+  let queryFeatures;
   for(const item of shortlist.filter((v,i)=>i<32||v.score===2)){
    if(!current())break;
    if(item.score===2){hits.set(item.id,10000);continue;}
    const pair=await get('features',item.id);
-   if(!pair)continue;
-   const score=Math.max(...pair.map(f=>verify(query,f)));
-   if(score)hits.set(item.id,score);
+   if(!pair||!current())continue;
+   const orbMatches=pair.map(f=>verify(query,f));
+   if(Math.max(...orbMatches)<10)continue;
+   const originals=await get('originals',item.id);
+   if(!originals||!current())continue;
+   if(!queryFeatures)queryFeatures=await CrackPhotoModel.describe(await decodePhoto(file));
+   const candidates=originals.current?[originals.reference,originals.current]:[null,originals];
+   let best=0;
+   for(const [index,photo] of candidates.entries()){
+    if(!photo||!current())continue;
+    const previous=await learned(item.id+':'+index,photo);
+    if(current())best=Math.max(best,modelMatches(queryFeatures,previous));
+   }
+   if(best&&current())hits.set(item.id,best);
   }
   return hits;
  }
- return {get,save,rank,remove:id=>write(id,null)};
+ function lastPhoto(id){return get('originals',id).then(value=>value?.current||value);}
+ return {get,save,rank,lastPhoto,remove:id=>write(id,null)};
 })();

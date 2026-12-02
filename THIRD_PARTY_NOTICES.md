@@ -41,3 +41,10 @@ SOFTWARE.
 
 Existing OpenCV.js distribution retained from this project.
 Source and license: https://github.com/opencv/opencv
+
+## XFeat photo retrieval
+
+- Model: XFeat, Potje et al. (CVPR 2024), https://github.com/verlab/accelerated_features
+- ONNX export: https://github.com/Derkai52/XFeat-Lightglue-TRT/blob/main/weights/xfeat_1_800_800.onnx
+- License: Apache-2.0. See `models/XFEAT-LICENSE.txt`.
+- The ONNX feature extractor runs in the browser. Photo retrieval uses its descriptors and geometric verification.
