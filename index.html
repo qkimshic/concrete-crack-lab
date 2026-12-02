@@ -17,7 +17,7 @@
 <p><b>고정점</b>은 정렬 오차를 확인할 때 쓴다. 특징점으로 쓰지 않은 두 곳을 골라 양쪽 사진에 V1, V2 순서로 찍는다. 예를 들어 움직이지 않는 얼룩의 모서리를 쓸 수 있다.</p>
 <p><b>보완 영역</b>은 가는 균열을 포함할 때 쓴다. 같은 사진에서 직사각형의 대각선 모서리를 차례로 누른다.</p></details><label>이미지 정렬<select id="mode"><option value="auto">자동 · ORB 특징점 + RANSAC</option><option value="manual">수동 · 대응점 2~10쌍</option></select></label><div id="manualHelp" hidden class="notice"><p id="manualInstructions">두 사진에서 같은 지점을 같은 순서로 선택하세요.</p><p id="pointStatus">이전 0/10 · 현재 0/10</p><div class="manual-buttons"><button id="undoReference" type="button">이전 사진 점 되돌리기</button><button id="undoCurrent" type="button">현재 사진 점 되돌리기</button><button id="clearPoints" type="button">모든 점 지우기</button></div></div>
 <div class="point-tools"><div><button id="startPoints">특징점 입력</button><button id="endPoints">특징점 입력 완료</button></div><div><button id="startChecks">고정점 입력</button><button id="endChecks">고정점 입력 완료</button></div><div><button id="editRegion">보완 영역 지정</button></div></div>
-<p class="hint" role="status" id="editHint"></p>
+<button id="cancelEdit" hidden>입력 취소</button><p class="hint" role="status" id="editHint"></p>
 <select hidden id="photoAction" aria-label="사진 편집 모드"><option value="idle">보기</option><option value="points">특징점</option><option value="check">고정점</option><option value="micro">영역</option></select><div id="checkControls" class="notice" hidden>
  <p id="checkCount" class="hint"></p>
 
@@ -55,4 +55,4 @@
  <ul class="history-list" id="inspectionList"></ul>
  <div class="history-detail" id="inspectionDetail" hidden></div>
 </section>
-</main><script src="static/opencv.js"></script><script src="static/unet.js?v=6"></script><script src="static/crack-filter.js?v=7"></script><script src="static/crack-paths.js?v=1"></script><script src="static/engine.js?v=11"></script><script src="static/micro.js?v=2"></script><script src="static/photo-search.js?v=1"></script><script src="static/inspection-history.js?v=3"></script><script src="static/sample-pairs.js?v=2"></script><script src="static/app.js?v=18"></script></body></html>
+</main><script src="static/opencv.js"></script><script src="static/unet.js?v=6"></script><script src="static/crack-filter.js?v=7"></script><script src="static/crack-paths.js?v=1"></script><script src="static/engine.js?v=11"></script><script src="static/micro.js?v=2"></script><script src="static/photo-search.js?v=1"></script><script src="static/inspection-history.js?v=3"></script><script src="static/sample-pairs.js?v=2"></script><script src="static/app.js?v=19"></script></body></html>

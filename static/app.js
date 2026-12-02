@@ -426,7 +426,7 @@ for(const id of ['microThreshold','microMinimum','microDirection','microLongest'
 function nativePhotoData(key){const im=photos[key],c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return c.getContext('2d').getImageData(0,0,c.width,c.height)}
 updateRoiStatus();updateCheckControls();
 
-let step=1;
+let step=1, editSnapshot=null;
 const screens=['input','adjust','results'];
 const photoSlot=document.createComment('photo-pair');
 $('photoPair').before(photoSlot);
@@ -459,6 +459,8 @@ function editGuidance(){
  })[mode];
 }
 function setEditing(mode){
+ if(mode==='idle')editSnapshot=null;
+ $('cancelEdit').hidden=mode==='idle';
  $('photoAction').value=mode;
  $('manualHelp').hidden=mode!=='points';$('checkControls').hidden=mode!=='check';
  $('roiControls').hidden=mode!=='micro';$('adjust').dataset.editing=String(mode!=='idle');
@@ -471,11 +473,21 @@ function setEditing(mode){
  for(const key of photoKeys)regionStarts[key]=null;
  renderPhotos();editGuidance();
 }
-$('startPoints').onclick=()=>{
- if(!isManual()){$('mode').value='manual';$('mode').onchange();}
- setEditing('points');
+function beginEditing(mode){
+ if($('photoAction').value===mode)return;
+ const original=structuredClone({mode:$('mode').value,points,checkpoints,microRegions});
+ if(mode==='points'&&!isManual()){$('mode').value='manual';$('mode').onchange();}
+ setEditing(mode);editSnapshot=original;
+}
+$('startPoints').onclick=()=>beginEditing('points');
+$('startChecks').onclick=()=>beginEditing('check');
+$('cancelEdit').onclick=()=>{
+ if(!editSnapshot)return;
+ $('mode').value=editSnapshot.mode;
+ Object.assign(points,editSnapshot.points);Object.assign(checkpoints,editSnapshot.checkpoints);
+ Object.assign(microRegions,editSnapshot.microRegions);
+ setEditing('idle');invalidate();status('입력을 취소했습니다.');
 };
-$('startChecks').onclick=()=>setEditing('check');
 $('endPoints').onclick=()=>{
  if(points.reference.length<2||points.reference.length!==points.current.length){
   $('editHint').textContent='두 사진에 같은 수의 특징점을 2~10쌍 지정하세요.';return;
@@ -489,7 +501,7 @@ $('endChecks').onclick=()=>{
  }
  setEditing('idle');
 };
-$('editRegion').onclick=()=>setEditing($('photoAction').value==='micro'?'idle':'micro');
+$('editRegion').onclick=()=>{if($('photoAction').value==='micro')setEditing('idle');else beginEditing('micro');};
 for(const id of ['undoReference','undoCurrent','clearPoints','clearChecks','undoCheckReference','undoCheckCurrent']){
  $(id).addEventListener('click',editGuidance);
 }
