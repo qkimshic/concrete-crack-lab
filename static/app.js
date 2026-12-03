@@ -86,7 +86,7 @@ function clearPhoto(key){
  delete files[key];delete photos[key];points[key]=[];microRegions[key]=null;regionStarts[key]=null;
  clearSampleMetadata();clearCheckpoints();
  $(canvasIds[key]).style.display='none';
- $(key==='reference'?'refName':'curName').textContent='사진을 선택하거나 여기에 놓으세요';
+ $(key==='reference'?'refName':'curName').textContent='';
  invalidate();renderPhotos();
 }
 function loadUserPhoto(key,file){
