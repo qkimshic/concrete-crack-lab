@@ -2,6 +2,7 @@ const $=id=>document.getElementById(id);
 const files={},photos={},points={reference:[],current:[]};
 const checkpoints={reference:[],current:[]};
 const photoKeys=['reference','current'];
+const captureDateIds=['reference_date','current_date'];
 let result=null,sample='',revision=0,busy=false,activeView='overlay';
 let photoRevision=0,loadingExample=false;
 const photoRequests={reference:0,current:0};
@@ -65,11 +66,20 @@ function syncFileSelection(key,file){
  if(file&&input.files?.length===1&&input.files[0].name===file.name&&input.files[0].size===file.size)return true;
  input.value='';return false;
 }
+function syncCaptureDate(input){
+ input.toggleAttribute('data-has-date',Boolean(input.value));
+}
+function setCaptureDate(id,value=''){
+ const input=$(id);
+ input.value=value;
+ syncCaptureDate(input);
+}
 function clearSampleMetadata(){
  if(!sample)return;
  sample='';
  updatePathOption(false);
- for(const field of ['reference_date','current_date','location'])$(field).value='';
+ for(const id of captureDateIds)setCaptureDate(id);
+ $('location').value='';
 }
 function clearPhoto(key){
  syncFileSelection(key,null);
@@ -144,7 +154,12 @@ for(const [id,key] of [['undoCheckReference','reference'],['undoCheckCurrent','c
  $(id).onclick=()=>{checkpoints[key].pop();render(key);updateCheckControls();invalidate();};
 }
 for(const id of ['brightness','contrast','threshold','modelThreshold']){$(id).oninput=()=>{$(id+'Val').textContent=$(id).value;invalidate()}}
-for(const id of ['minimum','tolerance','guideWidth','crackRegion','reference_date','current_date','location'])$(id).oninput=invalidate;
+for(const id of ['minimum','tolerance','guideWidth','crackRegion','location'])$(id).oninput=invalidate;
+for(const id of captureDateIds){
+ const input=$(id);
+ syncCaptureDate(input);
+ input.oninput=()=>{syncCaptureDate(input);invalidate();};
+}
 function updatePathOption(available){
  const option=$('detector').querySelector('[value="path"]');
  option.hidden=!available;option.disabled=!available;
@@ -214,26 +229,25 @@ async function loadExample(example){
    return;
   }
   $('reset').onclick();
-  $('mode').value='manual';$('mode').onchange();
+  $('mode').value='auto';$('mode').onchange();
   updatePathOption(example.detector==='path');
-  if(example.segment)applyAnalysisPreset(true);
-  else{
-   $('detector').value=example.detector||'unet';$('refine').checked=example.refine??true;detectorControls();
-  }
+  $('detector').value=example.detector||'unet';
+  detectorControls();
   for(const [id,value] of Object.entries(example.settings||{})){
    $(id).value=value;
    if($(id+'Val'))$(id+'Val').textContent=value;
   }
   for(const {item,file,image} of prepared){
-   const {key,width,height}=item;
-   const normalize=([x,y])=>[x/width,y/height];
-   files[key]=file;photos[key]=image;regionStarts[key]=null;
-   microRegions[key]=item.roi||null;
-   points[key]=item.points.map(normalize);
-   checkpoints[key]=(item.checkpoints||[]).map(normalize);
-   syncFileSelection(key,file);showPhotoInfo(key,file,image);
+   const {key}=item;
+   files[key]=file;
+   photos[key]=image;
+   microRegions[key]=null;
+   checkpoints[key]=[];
+   syncFileSelection(key,file);
+   showPhotoInfo(key,file,image);
   }
-  $('reference_date').value='';$('current_date').value='';$('location').value=example.location||'';
+  for(const id of captureDateIds)setCaptureDate(id);
+  $('location').value=example.location||'';
   sample=example.label;setEditing('idle');
   renderPhotos();status('실제 균열 사진을 불러왔습니다.');
  }catch(error){status(error.message||'실제 사진을 불러오지 못했습니다.','error');}
@@ -531,8 +545,9 @@ const inspectionHistory=initializeInspectionHistory(()=>result,download,()=>({..
  const loaded=await Promise.all([load('reference',previous),load('current',current)]);
  if(loaded.some(ok=>!ok))throw Error('비교 사진을 불러올 수 없습니다.');
  $('mode').value='auto';$('mode').onchange();$('reset').click();
- $('reference_date').value=record.analysis.metadata.current_date||'';
- $('current_date').value='';$('location').value=record.analysis.metadata.location||'';
+ setCaptureDate('reference_date',record.analysis.metadata.current_date||'');
+ setCaptureDate('current_date');
+ $('location').value=record.analysis.metadata.location||'';
  $('inspectionCrackId').value=record.crack_id;
  status('기록의 마지막 사진과 새 사진을 불러왔습니다. 다음을 눌러 조정하세요.');
 });

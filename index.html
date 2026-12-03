@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>균열 관찰실 | 콘크리트 균열 탐지 및 시점별 분석 시스템</title><link rel="stylesheet" href="static/style.css?v=11"></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>균열 관찰실 | 콘크리트 균열 탐지 및 시점별 분석 시스템</title><link rel="stylesheet" href="static/style.css?v=12"></head>
 <body><header><div><span class="eyebrow">건축컴퓨터프로그래밍 · 3조</span><h1>콘크리트 균열 탐지 및 시점별 분석 시스템</h1></div></header>
 <main><nav class="steps" aria-label="분석 단계"><a href="#input" data-step="1">1. 사진 입력</a><a href="#adjust" data-step="2">2. 조정</a><a href="#results" data-step="3">3. 결과</a></nav>
 <section class="panel" id="input"><h2 tabindex="-1">사진 입력</h2><div id="photoPair" class="photo-pair"><div class="upload"><label for="reference">이전 사진</label><input id="reference" type="file" accept="image/jpeg,image/png,image/webp"><canvas id="refCanvas" width="600" height="400" aria-label="이전 사진, 대응점·확인점·보완 영역 지정"></canvas><p id="refName">사진을 선택하거나 여기에 놓으세요</p></div>
 <div class="upload"><label for="current">현재 사진</label><input id="current" type="file" accept="image/jpeg,image/png,image/webp"><canvas id="curCanvas" width="600" height="400" aria-label="현재 사진, 대응점·확인점·보완 영역 지정"></canvas><p id="curName">JPG · PNG · WEBP / 각 10MB 이하</p></div>
-</div><div class="dates"><label>이전 촬영 날짜<input type="date" id="reference_date"></label><label>현재 촬영 날짜<input type="date" id="current_date"></label></div><label>구조물 · 상세 위치<input id="location" placeholder="예: 실험실 콘크리트 시험체 A · 정면"></label>
+</div><div class="dates"><label for="reference_date">이전 촬영 날짜<span class="date-field"><input type="date" id="reference_date"><span class="date-placeholder" aria-hidden="true">YYYY. MM. DD</span></span></label><label for="current_date">현재 촬영 날짜<span class="date-field"><input type="date" id="current_date"><span class="date-placeholder" aria-hidden="true">YYYY. MM. DD</span></span></label></div><label>구조물 · 상세 위치<input id="location" placeholder="예: 실험실 콘크리트 시험체 A · 정면"></label>
 <div class="sample sample-pairs">
- <button type="button" id="realSample">실제 균열 사진 불러오기 1</button>
- <button type="button" id="realSample2">실제 균열 사진 불러오기 2</button>
+ <button type="button" id="realSample">사진 1</button>
+ <button type="button" id="realSample2">사진 2</button>
 </div>
 <div class="next-row"><p id="inputStatus" role="status"></p><button id="toAdjust" class="primary">다음 · 조정 →</button></div></section>
 <section class="panel" id="adjust" hidden><h2 tabindex="-1">조정</h2>
@@ -55,4 +55,4 @@
  <ul class="history-list" id="inspectionList"></ul>
  <div class="history-detail" id="inspectionDetail" hidden></div>
 </section>
-</main><script src="static/opencv.js"></script><script src="static/unet.js?v=6"></script><script src="static/crack-filter.js?v=7"></script><script src="static/crack-paths.js?v=1"></script><script src="static/engine.js?v=11"></script><script src="static/micro.js?v=2"></script><script src="static/photo-model.js?v=1"></script><script src="static/photo-search.js?v=2"></script><script src="static/inspection-history.js?v=4"></script><script src="static/sample-pairs.js?v=2"></script><script src="static/app.js?v=20"></script></body></html>
+</main><script src="static/opencv.js"></script><script src="static/unet.js?v=6"></script><script src="static/crack-filter.js?v=7"></script><script src="static/crack-paths.js?v=1"></script><script src="static/engine.js?v=11"></script><script src="static/micro.js?v=2"></script><script src="static/photo-model.js?v=1"></script><script src="static/photo-search.js?v=2"></script><script src="static/inspection-history.js?v=4"></script><script src="static/sample-pairs.js?v=3"></script><script src="static/app.js?v=21"></script></body></html>
