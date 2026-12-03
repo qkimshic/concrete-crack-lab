@@ -27,24 +27,32 @@ jobs:
             const L=s=>page.locator(s);
             async function shot(name,selector) {const loc=L(selector);await loc.scrollIntoViewIfNeeded();await loc.screenshot({path:out+'/'+name+'.jpg',type:'jpeg',quality:76,animations:'disabled'});}
             async function sample(id) {await L('#'+id).click();await page.waitForFunction(()=>document.querySelector('#refName').textContent.includes('jpg') && !document.querySelector('#realSample2').disabled);}
-            async function analyze() {await L('#analyze').click(); await page.waitForFunction(()=>!document.querySelector('#results').hidden || document.querySelector('#status').classList.contains('error'),{},{timeout:180000});if(!(await L('#results').isVisible()))throw Error(await L('#status').innerText());await L('#resultImage').evaluate(im=>im.decode());}
+            async function analyze() {await page.waitForFunction(()=>window.cv && cv.Mat);await L('#analyze').click(); await page.waitForFunction(()=>!document.querySelector('#results').hidden || document.querySelector('#status').classList.contains('error'),{},{timeout:180000});if(!(await L('#results').isVisible()))throw Error(await L('#status').innerText());await L('#resultImage').evaluate(im=>im.decode());}
             try {
               const resp=await page.goto('https://qkimshic.github.io/concrete-crack-lab/',{waitUntil:'networkidle',timeout:60000});
               if(!resp.ok())throw Error('HTTP '+resp.status());console.log('Pages HTTP '+resp.status());
               await sample('realSample');
               await shot('01-input','#input');
               await L('#toAdjust').click();await L('#adjust .guide summary').click();await shot('02-guide','#adjust .guide');
-              await L('#editRegion').click();await shot('03-points','#adjustPhotos');
+              await L('#editRegion').click();await shot('03-points','#adjustPhotos');await L('#editRegion').click();await L('#startPoints').click();await shot('09-control','.point-tools');
               await page.reload({waitUntil:'networkidle'});await L('a[href="#input"]').click();
               await sample('realSample2');await L('#toAdjust').click();await analyze();
               console.log('PAIR2',await L('#changeSummary').innerText(),await L('#measurements').innerText());
               await L('[data-view="current_contour"]').click();await L('#resultImage').evaluate(im=>im.decode());await shot('04-contour','#resultImage');
               await L('[data-view="overlay"]').click();await L('#resultImage').evaluate(im=>im.decode());await shot('05-overlay','#resultImage');
-              await shot('06-measures','#result table');
+              await shot('06-measures','#result table');for(const sel of ['#downloadPng','#downloadJson','#downloadCsv']){const [dl]=await Promise.all([page.waitForEvent('download'),L(sel).click()]);console.log('DOWNLOAD',dl.suggestedFilename(),await dl.failure());}
               await L('#saveInspection summary').click();await L('#inspectionCrackId').fill('G6-01');await L('#inspectionNextAction').fill('같은 위치를 재촬영해 균열 끝부분을 확인');await L('#saveInspectionButton').click();await L('#inspectionSaveStatus a').waitFor({timeout:60000});await L('a[href="#input"]').first().click();await L('#searchCurrent').click();await page.waitForFunction(()=>document.querySelector('#historyStatus').textContent.includes('검색 결과 1건'),{},{timeout:60000});await shot('07-history','#inspectionHistory');
               console.log('HISTORY',await L('#historyStatus').innerText());
-              await sample('realSample');await L('#searchCurrent').click();await page.waitForFunction(()=>/없|0건/.test(document.querySelector('#historyStatus').textContent),{},{timeout:60000});console.log('CROSS',await L('#historyStatus').innerText());
-              await L('#toAdjust').click();await analyze();console.log('PAIR1',await L('#changeSummary').innerText(),await L('#measurements').innerText());await L('[data-view="current_contour"]').click();await L('#resultImage').evaluate(im=>im.decode());await shot('08-wall','#resultImage');
+              await sample('realSample');await L('#searchCurrent').click();await page.waitForFunction(()=>/0건/.test(document.querySelector('#photoSearchStatus').textContent),{},{timeout:60000});console.log('CROSS',await L('#photoSearchStatus').innerText());
+              await L('#toAdjust').click();
+              async function press(id,x,y) {const loc=L('#'+id);await loc.scrollIntoViewIfNeeded();const b=await loc.boundingBox();await loc.click({position:{x:b.width*x,y:b.height*y}});}
+              await L('#startPoints').click();
+              for(const [id,x,y] of [['refCanvas',214/425,271/502],['curCanvas',561/1109,461/1254],['refCanvas',400/425,342/502],['curCanvas',1060/1109,662/1254]]) await press(id,x,y);
+              await L('#endPoints').click();await shot('10-paired','#adjustPhotos');
+              await L('#editRegion').click();
+              for(const [id,x,y] of [['refCanvas',254/425,246/502],['refCanvas',277/425,300/502],['curCanvas',678/1109,402/1254],['curCanvas',716/1109,531/1254]])await press(id,x,y);
+              await L('#editRegion').click();await shot('11-roi','#adjustPhotos');
+              await analyze();console.log('PAIR1',await L('#changeSummary').innerText(),await L('#measurements').innerText());await L('[data-view="current_contour"]').click();await L('#resultImage').evaluate(im=>im.decode());await shot('08-wall','#resultImage');
             } finally {await browser.close();}
           })().catch(e=>{console.error(e);process.exitCode=1;});
           NODE
