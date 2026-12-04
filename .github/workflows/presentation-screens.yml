@@ -144,14 +144,26 @@ jobs:
                 }
                 assert(images.size>=7);
                 await L('[data-view="overlay"]').click();
-                const [popup] = await Promise.all([page.waitForEvent('popup'), L('#imageLink').click()]);
-                let uri=popup.url();
-                if(!uri.startsWith('data:image/')) {
-                  await popup.waitForURL(/^data:image\/png/, {timeout:6500}).catch(()=>{});
-                  uri=popup.url();
+          
+                return {views:views.length, distinct:images.size};
+              });
+              await check('05a 결과 원본을 새 탭에서 열기', async()=> {
+                const messages=[];
+                const capture=msg=>messages.push(msg.text().slice(0,160));
+                page.on('console',capture);
+                let popup;
+                try {
+                  [popup]=await Promise.all([page.waitForEvent('popup',{timeout:8000}),L('#imageLink').click()]);
+                  await popup.waitForURL(/^(blob:|data:image\/png)/,{timeout:6500}).catch(()=>{});
+                  const url=popup.url();
+                  assert.match(url,/^(blob:|data:image\/png)/,JSON.stringify({url:url.slice(0,160),messages:messages.filter(x=>/data URL|blocked|refused/i.test(x))}));
+                  const valid=await popup.evaluate(()=>Array.from(document.images).some(im=>im.complete&&im.naturalWidth>0));
+                  assert(valid);
+                  return {imageLoaded:true,scheme:url.split(':')[0]};
+                }finally{
+                  page.off('console',capture);
+                  if(popup)await popup.close();
                 }
-                await popup.close();
-                return {views:views.length, distinct:images.size, originalTab:uri.startsWith('data:image/png')?'opened':uri};
               });
               await check('06 결과 PNG·JSON·CSV 다운로드와 파일 내용', async()=> {
                 const png=await download('#downloadPng','crack-overlay.png');
@@ -176,7 +188,7 @@ jobs:
                 await expectText('historyStatus',/기록 1건/);
                 await L('#inspectionSearch').fill('qa-g6');
                 await L('#inspectionList button').click();
-                assert.match(await text('inspectionDetail'), /동일 위치 재촬영/);
+                await expectText('inspectionDetail',/동일 위치 재촬영/);
                 const record=JSON.parse((await download('#inspectionDetail button:has-text("기록 JSON 저장")','crack-inspection.json')).toString());
                 const {inspection,...analysis}=record;
                 legacyRecord={...inspection,id:'qa-legacy',crack_id:'QA-LEGACY',analysis};
@@ -374,11 +386,25 @@ jobs:
                 await click('startPoints');
                 await click('clearPoints');
                 for(let n=0;n<11;n++){const x=.12+(n%4)*.2,y=.13+Math.floor(n/4)*.27; await photoPoint('refCanvas',x,y); await photoPoint('curCanvas',x,y);}
+          
                 await expectText('pointStatus',/이전 10\/10 · 현재 10\/10/);
                 await click('endPoints');
                 await backToInput();
                 await page.goBack();
-                assert(await L('#adjust').isVisible());
+                await L('#adjust').waitFor({state:'visible'});
+              });
+              await check('18 분산된 4쌍 원근 정렬과 변화 판정 보류', async()=>{
+                await click('startChecks');
+                await click('clearChecks');
+                await click('endChecks');
+                await click('startPoints');
+                await click('clearPoints');
+                for(const [x,y] of [[.15,.15],[.8,.18],[.82,.78],[.16,.78]])for(const id of ['refCanvas','curCanvas'])await photoPoint(id,x,y);
+                await click('endPoints');
+                const verdict=await analyze();
+                assert.match(await text('quality'),/수동 원근 정렬/);
+                assert.match(verdict,/유효 대응점 부족/);
+                return verdict;
               });
             } finally {
               await fs.writeFile('captures/dec04/checks.json',JSON.stringify({checks:log, modelResponses:eventLog},null,2));
@@ -395,5 +421,5 @@ jobs:
             git config user.name github-actions
             git config user.email github-actions@users.noreply.github.com
             git add captures/dec04
-            git commit -m 'Record deployed interface validation' && git push origin HEAD
+            git commit -m 'Record verified inspection cases' && git push origin HEAD
           fi
