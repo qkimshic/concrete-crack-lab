@@ -32,9 +32,13 @@
       "passed": true,
       "result": {
         "views": 9,
-        "distinct": 9,
-        "originalTab": ""
+        "distinct": 9
       }
+    },
+    {
+      "name": "05a 결과 원본을 새 탭에서 열기",
+      "passed": false,
+      "result": "{\"url\":\"\",\"messages\":[]}"
     },
     {
       "name": "06 결과 PNG·JSON·CSV 다운로드와 파일 내용",
@@ -53,8 +57,7 @@
     },
     {
       "name": "07 점검 기록 저장·ID 필수·텍스트 검색·JSON",
-      "passed": false,
-      "result": "The input did not match the regular expression /동일 위치 재촬영/. Input:\n\n''\n"
+      "passed": true
     },
     {
       "name": "08 동일 파일과 다른 실제 균열의 교차 검색",
@@ -80,8 +83,8 @@
     },
     {
       "name": "11 저장 지속·기록 삭제·예전 기록 연결",
-      "passed": false,
-      "result": "The expression evaluated to a falsy value:\n\n  assert(legacyRecord)\n"
+      "passed": true,
+      "result": "beam-g6-later.jpg · 같은 부위 후보 1건"
     },
     {
       "name": "12 JPG 드롭·PNG와 WEBP 직접 입력·다른 브라우저 이력 격리",
@@ -124,6 +127,11 @@
     {
       "name": "17 최대 대응점·브라우저 뒤로 가기와 다시 분석",
       "passed": true
+    },
+    {
+      "name": "18 분산된 4쌍 원근 정렬과 변화 판정 보류",
+      "passed": true,
+      "result": "변화 판단 보류 · 유효 대응점 부족"
     }
   ],
   "modelResponses": [
@@ -149,6 +157,10 @@
     ],
     [
       "/concrete-crack-lab/models/concrete-unet.part03.bin",
+      200
+    ],
+    [
+      "/concrete-crack-lab/models/xfeat.onnx",
       200
     ]
   ]
