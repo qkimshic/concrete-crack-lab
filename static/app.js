@@ -4,6 +4,7 @@ const checkpoints={reference:[],current:[]};
 const photoKeys=['reference','current'];
 const captureDateIds=['reference_date','current_date'];
 let result=null,sample='',revision=0,busy=false,activeView='overlay';
+const resultImageUrls=new Map();
 let photoRevision=0,loadingExample=false;
 const photoRequests={reference:0,current:0};
 const microRegions={reference:null,current:null},regionStarts={reference:null,current:null};
@@ -14,7 +15,21 @@ function updatePointStatus(){const n=pointLimit();$('pointStatus').textContent=`
 function status(t,cls=''){
  for(const id of ['status','inputStatus']){$(id).textContent=t;$(id).className=cls;}
 }
-function invalidate(){revision++;if(result){result=null;$('result').hidden=true;$('empty').hidden=false;status('입력 또는 조정값이 변경되었습니다. 다시 분석하세요.','stale');}}
+function clearResult(){
+ result=null;
+ $('result').hidden=true;
+ $('empty').hidden=false;
+ $('resultImage').removeAttribute('src');
+ $('imageLink').removeAttribute('href');
+ for(const url of resultImageUrls.values())URL.revokeObjectURL(url);
+ resultImageUrls.clear();
+}
+function invalidate(){
+ revision++;
+ if(!result)return;
+ clearResult();
+ status('입력 또는 조정값이 변경되었습니다. 다시 분석하세요.','stale');
+}
 function updateCheckControls(){
  const {reference,current}=checkpoints;
  $('checkControls').hidden=$('photoAction').value!=='check';
@@ -255,7 +270,14 @@ async function loadExample(example){
 }
 for(const [id,example] of Object.entries(samplePairs))$(id).onclick=()=>loadExample(example);
 function metric(label,value,unit){const box=document.createElement('div');box.className='stat';for(const [tag,t] of [['small',label],['strong',value],['em',unit]]){const a=document.createElement(tag);a.textContent=t;box.append(a)}return box}
-function showView(view){if(!result)return;const scope=result.parameters.detector==='path'?'지정 경로 주변':result.segmentation.fine_detail?'분석 영역':result.comparison?.scope==='segment'?'지정 구간':result.parameters.guide?'대응점 주변':'사진 전체';activeView=view;$('resultLegend').hidden=view!=='overlay';$('viewExplanation').textContent=({overlay:result.comparison.assessment.status==='withheld'?'노란색: 판정 제외 · 어두운 영역: 분석 범위 밖':'어두운 영역: 공통 분석 범위 밖',reference_contour:`이전 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,current_contour:`현재 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,reference_preprocessed:result.segmentation.method.startsWith('U-Net')?'이전 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'기준 사진의 잡음 제거·국부 명암 보정 결과입니다.',current_preprocessed:result.segmentation.method.startsWith('U-Net')?'현재 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'현재 사진의 잡음 제거·국부 명암 보정 결과입니다.',matches:result.registration.manual?'같은 번호가 같은 지점입니다. 초록색은 사용, 빨간색은 제외된 점입니다.':'두 사진의 대응점 중 RANSAC으로 선택한 내점을 최대 60쌍 표시합니다.',aligned:'현재 사진을 기준 사진의 좌표계로 정렬했습니다.',current_mask:`현재 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`,reference_mask:`이전 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`})[view]||'';if(view==='matches'&&result.registration.verification.status!=='not_set')$('viewExplanation').textContent+=' 파란색 V1·V2는 정렬 확인점입니다.';$('resultImage').src=result.images[view];$('imageLink').href=result.images[view];document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))}
+function showView(view){if(!result?.images[view])return;const scope=result.parameters.detector==='path'?'지정 경로 주변':result.segmentation.fine_detail?'분석 영역':result.comparison?.scope==='segment'?'지정 구간':result.parameters.guide?'대응점 주변':'사진 전체';activeView=view;$('resultLegend').hidden=view!=='overlay';$('viewExplanation').textContent=({overlay:result.comparison.assessment.status==='withheld'?'노란색: 판정 제외 · 어두운 영역: 분석 범위 밖':'어두운 영역: 공통 분석 범위 밖',reference_contour:`이전 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,current_contour:`현재 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,reference_preprocessed:result.segmentation.method.startsWith('U-Net')?'이전 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'기준 사진의 잡음 제거·국부 명암 보정 결과입니다.',current_preprocessed:result.segmentation.method.startsWith('U-Net')?'현재 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'현재 사진의 잡음 제거·국부 명암 보정 결과입니다.',matches:result.registration.manual?'같은 번호가 같은 지점입니다. 초록색은 사용, 빨간색은 제외된 점입니다.':'두 사진의 대응점 중 RANSAC으로 선택한 내점을 최대 60쌍 표시합니다.',aligned:'현재 사진을 기준 사진의 좌표계로 정렬했습니다.',current_mask:`현재 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`,reference_mask:`이전 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`})[view]||'';if(view==='matches'&&result.registration.verification.status!=='not_set')$('viewExplanation').textContent+=' 파란색 V1·V2는 정렬 확인점입니다.';
+ if(!resultImageUrls.has(view)){
+  resultImageUrls.set(view,URL.createObjectURL(result.images[view]));
+ }
+ const url=resultImageUrls.get(view);
+ $('resultImage').src=url;
+ $('imageLink').href=url;
+ document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view))}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view));
 function display(){
  const {registration:r,metrics:m,comparison,metadata}=result;
@@ -372,7 +394,7 @@ $('analyze').onclick=async()=>{
  if(reference_date&&current_date&&current_date<reference_date){status('현재 촬영 날짜는 이전 촬영 날짜보다 빠를 수 없습니다.','error');return;}
  const version=revision;
  busy=true;updateBusyControls();
- result=null;$('result').hidden=true;$('empty').hidden=false;
+ clearResult();
  status('특징점 정렬 및 균열 후보를 분석하는 중…');
  try{
   if(!window.cv||!cv.Mat)throw Error('분석 엔진을 불러오는 중입니다. 잠시 후 다시 실행하세요.');
@@ -390,17 +412,20 @@ $('analyze').onclick=async()=>{
   for(const [key,pixels] of Object.entries(data.images)){
    const canvas=document.createElement('canvas');canvas.width=pixels.width;canvas.height=pixels.height;
    canvas.getContext('2d').putImageData(new ImageData(pixels.data,pixels.width,pixels.height),0,0);
-   data.images[key]=canvas.toDataURL('image/png');
+
+   const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+   if(version!==revision){status('분석 중 입력이 변경되었습니다. 다시 실행하세요.','stale');return;}
+   if(!image)throw Error('결과 이미지를 만들 수 없습니다.');
+   data.images[key]=image;
   }
   result=data;display();if(step===2)navigate(3);status('분석 완료. 특징점 대응과 검출 영역을 함께 확인하세요.');
  }catch(error){status(error.message,'error');}
  finally{busy=false;updateBusyControls();}
 };
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-$('downloadPng').onclick=async()=>{
- if(!result)return;
- const view=activeView;
- download(await(await fetch(result.images[view])).blob(),`crack-${view}.png`);
+$('downloadPng').onclick=()=>{
+ const image=result?.images[activeView];
+ if(image)download(image,`crack-${activeView}.png`);
 };
 $('downloadJson').onclick=()=>{
  if(!result)return;
