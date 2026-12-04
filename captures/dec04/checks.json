@@ -38,7 +38,7 @@
     {
       "name": "05a 결과 원본을 새 탭에서 열기",
       "passed": false,
-      "result": "{\"url\":\"\",\"messages\":[]}"
+      "result": "{\"url\":\"\",\"tab\":{\"documentURL\":\"about:blank\",\"title\":\"\",\"images\":0},\"messages\":[]}"
     },
     {
       "name": "06 결과 PNG·JSON·CSV 다운로드와 파일 내용",
