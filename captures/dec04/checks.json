@@ -1,0 +1,155 @@
+{
+  "checks": [
+    {
+      "name": "01 배포 접속·필수 사진·공유 URL",
+      "passed": true,
+      "result": {
+        "url": "https://qkimshic.github.io/concrete-crack-lab/#input",
+        "engines": true
+      }
+    },
+    {
+      "name": "02 형식·크기·파일 손상 검사",
+      "passed": true
+    },
+    {
+      "name": "03 사진 2 입력·화면 이동·날짜 검사",
+      "passed": true
+    },
+    {
+      "name": "04 사진 2 자동 정렬·경로 검출·측정",
+      "passed": true,
+      "result": {
+        "verdict": "변화 후보 확인 필요 · 허용 거리 4px · 최소 구간 8px",
+        "measurements": "후보 면적 (px²)\t1,859\t6,286\t+4,427\n중심선 길이 (px)\t1,168.2\t1,198.16\t+29.96",
+        "summary": "균열 경로 · 명암 기반 · ORB + RANSAC · 내점 468/541",
+        "overlap": "사진 겹침 95.0%",
+        "verification": "정렬 확인점 미지정"
+      }
+    },
+    {
+      "name": "05 결과 이미지 9종과 원본 링크",
+      "passed": true,
+      "result": {
+        "views": 9,
+        "distinct": 9,
+        "originalTab": ""
+      }
+    },
+    {
+      "name": "06 결과 PNG·JSON·CSV 다운로드와 파일 내용",
+      "passed": true,
+      "result": {
+        "png": 1036177,
+        "json": {
+          "status": "review",
+          "reason": null,
+          "applied_tolerance_px": 4,
+          "minimum_segment_length_px": 8,
+          "registration_residual_p90_px": 2.45
+        },
+        "csv": "측정값과 정렬 항목 확인"
+      }
+    },
+    {
+      "name": "07 점검 기록 저장·ID 필수·텍스트 검색·JSON",
+      "passed": false,
+      "result": "The input did not match the regular expression /동일 위치 재촬영/. Input:\n\n''\n"
+    },
+    {
+      "name": "08 동일 파일과 다른 실제 균열의 교차 검색",
+      "passed": true,
+      "result": {
+        "matched": "beam-g6-later.jpg · 같은 부위 후보 1건",
+        "mismatch": "IMG_0280.jpg · 일치하는 기록이 없습니다. (0건)"
+      }
+    },
+    {
+      "name": "09 관계없는 합성 이미지 차단",
+      "passed": true,
+      "result": "angle_only.png · 일치하는 기록이 없습니다. (0건)"
+    },
+    {
+      "name": "10 재인코딩한 동일 부위 검색·XFeat 실행·사진 재비교",
+      "passed": true,
+      "result": {
+        "found": "beam-g6-reencoded.jpg · 같은 부위 후보 1건",
+        "xfeat": true,
+        "imported": "기록의 마지막 사진과 새 사진을 불러왔습니다. 다음을 눌러 조정하세요."
+      }
+    },
+    {
+      "name": "11 저장 지속·기록 삭제·예전 기록 연결",
+      "passed": false,
+      "result": "The expression evaluated to a falsy value:\n\n  assert(legacyRecord)\n"
+    },
+    {
+      "name": "12 JPG 드롭·PNG와 WEBP 직접 입력·다른 브라우저 이력 격리",
+      "passed": true
+    },
+    {
+      "name": "13 사진 1 수동 대응·점 개수·취소·원본 영역 보완·U-Net",
+      "passed": true,
+      "result": {
+        "verdict": "변화 판단 보류 · 원근 정렬 필요",
+        "method": "U-Net + 명암 보완 + 가는 균열",
+        "supplemental": [
+          47,
+          20
+        ],
+        "values": "후보 면적 (px²)\t5,106\t5,128\t—\n중심선 길이 (px)\t1,260.44\t1,344.98\t—",
+        "modelParts": 4
+      }
+    },
+    {
+      "name": "14 보완 해제·프리셋·명암과 범위 설정",
+      "passed": true
+    },
+    {
+      "name": "15 독립 고정점 통과·동일 사진 변화 없음",
+      "passed": true,
+      "result": {
+        "verdict": "허용 범위 밖 변화 후보 없음 · 허용 거리 3px · 최소 구간 8px",
+        "checks": "정렬 확인 통과 · V1 0.00px · V2 0.00px · 기준 4px"
+      }
+    },
+    {
+      "name": "16 고정점 잘못 지정 시 변화 판단 보류",
+      "passed": true,
+      "result": {
+        "verdict": "변화 판단 보류 · 정렬 확인점 검증 실패",
+        "checks": "정렬 확인 미통과 · V1 50.85px · V2 0.00px · 기준 4px"
+      }
+    },
+    {
+      "name": "17 최대 대응점·브라우저 뒤로 가기와 다시 분석",
+      "passed": true
+    }
+  ],
+  "modelResponses": [
+    [
+      "/concrete-crack-lab/models/xfeat.onnx",
+      200
+    ],
+    [
+      "/concrete-crack-lab/models/manifest.json",
+      200
+    ],
+    [
+      "/concrete-crack-lab/models/concrete-unet.part00.bin",
+      200
+    ],
+    [
+      "/concrete-crack-lab/models/concrete-unet.part01.bin",
+      200
+    ],
+    [
+      "/concrete-crack-lab/models/concrete-unet.part02.bin",
+      200
+    ],
+    [
+      "/concrete-crack-lab/models/concrete-unet.part03.bin",
+      200
+    ]
+  ]
+}
