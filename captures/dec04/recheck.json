@@ -1,0 +1,68 @@
+[
+  {
+    "name": "배포 HTML·분석·검색 소스 동일성",
+    "passed": true,
+    "data": {
+      "url": "https://qkimshic.github.io/concrete-crack-lab/#input",
+      "browser": "158.0.8127.88",
+      "matches": 5
+    }
+  },
+  {
+    "name": "사진 2 분석과 이전 측정값 재현",
+    "passed": true,
+    "data": {
+      "reference_area_px2": 1859,
+      "current_area_px2": 6286,
+      "area_delta_px2": 4427,
+      "reference_length_px": 1168.2,
+      "current_length_px": 1198.16,
+      "length_delta_px": 29.96,
+      "area_change_percent": 238.13878429263045,
+      "length_change_percent": 2.5646293442903643,
+      "new_candidate_length_px": 415.63,
+      "missing_candidate_length_px": 308.91
+    }
+  },
+  {
+    "name": "결과 원본 새 탭",
+    "passed": false,
+    "data": "{\"url\":\"about:blank\",\"images\":0}"
+  },
+  {
+    "name": "검색에서 불러온 사진으로 재분석하고 기록 내보내기",
+    "passed": true,
+    "data": {
+      "verification": {
+        "status": "review",
+        "reason": null,
+        "applied_tolerance_px": 3,
+        "minimum_segment_length_px": 8,
+        "registration_residual_p90_px": 1.51
+      },
+      "metric": 212132,
+      "xfeat": 1
+    }
+  },
+  {
+    "name": "전체·지정 구간·양끝 연장으로 실제 분석",
+    "passed": true,
+    "data": {
+      "areaPx2": [
+        496000,
+        70285,
+        79500
+      ],
+      "input": "동일 사진, 수동 6쌍, 명암 검출"
+    }
+  },
+  {
+    "name": "명암 조정 후 결과 갱신",
+    "passed": true,
+    "data": {
+      "brightness": 15,
+      "contrast": 1.2,
+      "updated": true
+    }
+  }
+]
