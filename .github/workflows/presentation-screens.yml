@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk >/dev/null
       - run: npm install --prefix /tmp/crack-screens playwright-core@1.57.0
       - name: Inspect deployed interface
         shell: bash
@@ -129,6 +130,9 @@ jobs:
                 assert.match(measurements,/6,286/);
                 assert.match(measurements,/1,198.16/);
                 await snapshot('g6-overlay','#resultImage');
+                await L('[data-view="current_contour"]').click();
+                await snapshot('g6-contour','#resultImage');
+                await L('[data-view="overlay"]').click();
                 return {verdict, measurements, summary: await text('quality'), overlap: await text('overlap'), verification: await text('verificationSummary')};
               });
               await check('05 결과 이미지 9종과 원본 링크', async()=> {
@@ -156,7 +160,8 @@ jobs:
                   [popup]=await Promise.all([page.waitForEvent('popup',{timeout:8000}),L('#imageLink').click()]);
                   await popup.waitForURL(/^(blob:|data:image\/png)/,{timeout:6500}).catch(()=>{});
                   const url=popup.url();
-                  assert.match(url,/^(blob:|data:image\/png)/,JSON.stringify({url:url.slice(0,160),messages:messages.filter(x=>/data URL|blocked|refused/i.test(x))}));
+                  const tab=await popup.evaluate(()=>({documentURL:document.URL,title:document.title,images:document.images.length})).catch(e=>({error:e.message.slice(0,150)}));
+                  assert.match(url,/^(blob:|data:image\/png)/,JSON.stringify({url:url.slice(0,160),tab,messages:messages.filter(x=>/data URL|blocked|refused/i.test(x))}));
                   const valid=await popup.evaluate(()=>Array.from(document.images).some(im=>im.complete&&im.naturalWidth>0));
                   assert(valid);
                   return {imageLoaded:true,scheme:url.split(':')[0]};
@@ -297,6 +302,7 @@ jobs:
                 await settings();
                 assert.equal(await L('#detector').inputValue(),'unet');
                 await click('startPoints');
+                await snapshot('point-controls','.point-tools');
                 await photoPoint('refCanvas',.5,.5);
                 await click('endPoints');
                 await expectText('editHint',/같은 수/);
