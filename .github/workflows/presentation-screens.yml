@@ -24,7 +24,7 @@ jobs:
            const path=require('node:path');
            const {createHash}=require('node:crypto');
            const site='https://qkimshic.github.io/concrete-crack-lab/';
-           const output='captures/final-confirmed-20261206';
+           const output='captures/final-presentation-20261206';
            const expected={
             'IMG_0279.jpg':'759b09f6d55e43721eb6d466969eaa59a318713b27c587f5f7a42674e2aba50a',
             'IMG_0280.jpg':'30bcd5769b2cdf1b2c08bbf58df204bf078394f5ca49fc449bea4f4766021531',
@@ -253,6 +253,11 @@ jobs:
             await L('#resultImage').evaluate(im=>im.decode());
             await show('15-fixed-point-result','#resultImage');
           
+            await open();
+            await upload('beam-g6-earlier.jpg','beam-g6-later.jpg');
+            await click('toAdjust');await settings();
+            await page.waitForFunction(()=>!document.querySelector('#detector option[value="path"]').disabled);
+            await L('#detector').selectOption('path');
             await L('[data-step="1"]').click();
             await L('#reference').setInputFiles(path.resolve('samples','IMG_0279.jpg'));
             await page.waitForFunction(()=>document.getElementById('refName').textContent.includes('IMG_0279.jpg'));
@@ -276,9 +281,9 @@ jobs:
       - name: Record run and screenshots
         if: always()
         run: |
-          if test -f captures/final-confirmed-20261206/report.json; then
+          if test -f captures/final-presentation-20261206/report.json; then
             git config user.name github-actions
             git config user.email github-actions@users.noreply.github.com
-            git add captures/final-confirmed-20261206
+            git add captures/final-presentation-20261206
             git commit -m 'Record final classroom rehearsal' && git push origin HEAD
           fi
