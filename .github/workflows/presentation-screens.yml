@@ -1,4 +1,4 @@
-name: Verify result image tabs after Pages deployment
+name: Rehearse two manual photo uploads on Pages
 on:
   push:
     branches: ['qa/presentation-screens-20261203']
@@ -6,447 +6,212 @@ on:
 permissions:
   contents: write
 jobs:
-  validate:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 13
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk >/dev/null
       - run: npm install --prefix /tmp/crack-screens playwright-core@1.57.0
-      - name: Inspect deployed interface
+      - name: Exercise deployed file inputs
         shell: bash
         run: |
-          cat >/tmp/crack-screens/audit.cjs <<'NODE'
-          (async function () {
-            const { chromium } = require('playwright-core');
-            const fs = require('node:fs/promises');
-            const assert = require('node:assert/strict');
-            const site = 'https://qkimshic.github.io/concrete-crack-lab/';
-            await fs.mkdir('captures/popup-20261204', { recursive: true });
-            const browser = await chromium.launch({ channel: 'chrome', headless: true });
-            const context = await browser.newContext({ viewport: { width: 1280, height: 930 }, locale: 'ko-KR' });
-            const page = await context.newPage();
-            const L = selector => page.locator(selector);
-            const click = id => L('#' + id).click();
-            const text = id => L('#' + id).innerText();
-            const log = [];
-            const eventLog = [];
-            page.on('response', r => { if (r.url().includes('/models/')) eventLog.push([new URL(r.url()).pathname, r.status()]); });
-            page.on('pageerror', e => console.error('PAGE_ERROR', e.message));
-            async function check(name, run) {
-              try { const result = await run(); log.push({name, passed: true, result}); console.log('PASS', name, JSON.stringify(result ?? null)); }
-              catch (error) { log.push({name, passed: false, result: error.message}); console.log('FAIL', name, error.message); }
+          cat >/tmp/crack-screens/manual-uploads.cjs <<'NODE'
+          (async function (){
+           const {chromium}=require('playwright-core');
+           const assert=require('node:assert/strict');
+           const fs=require('node:fs/promises');
+           const path=require('node:path');
+           const {createHash}=require('node:crypto');
+           const site='https://qkimshic.github.io/concrete-crack-lab/';
+           const output='captures/uploads-20261206';
+           const expected={
+            'IMG_0279.jpg':'759b09f6d55e43721eb6d466969eaa59a318713b27c587f5f7a42674e2aba50a',
+            'IMG_0280.jpg':'30bcd5769b2cdf1b2c08bbf58df204bf078394f5ca49fc449bea4f4766021531',
+            'beam-g6-earlier.jpg':'ca7b65ed17595654d0894d2e3b408a0a6d57ab16546fa7385261a00b780a6a89',
+            'beam-g6-later.jpg':'c633e1eb62c1ba209d53e2acd7b5010e65434a151d223bb36af2188586451316'
+           };
+           await fs.mkdir(output,{recursive:true});
+           const browser=await chromium.launch({channel:'chrome',headless:true});
+           const report={site,createdAt:new Date().toISOString(),browser:browser.version(),files:expected,cases:{},pageErrors:[]};
+           const session=await browser.newContext({viewport:{width:1280,height:935},locale:'ko-KR'});
+           const page=await session.newPage();
+           page.on('pageerror',e=>report.pageErrors.push(e.message));
+           const L=s=>page.locator(s), click=id=>L('#'+id).click();
+           async function status(pattern,id='status'){
+            await page.waitForFunction(({i,p})=>new RegExp(p).test(document.getElementById(i).textContent),{i:id,p:pattern.source},{timeout:20000});
+           }
+           async function open(){
+            const response=await page.goto(site,{waitUntil:'domcontentloaded',timeout:55000});
+            assert.equal(response.status(),200);
+            assert.equal(await L('script[src^="static/app.js"]').getAttribute('src'),'static/app.js?v=24');
+            assert.equal(await L('#realSample,#realSample2').count(),0);
+            assert.equal(await page.getByRole('button',{name:/^(사진 1|사진 2)$/}).count(),0);
+            await page.waitForFunction(()=>window.cv&&cv.Mat,{}, {timeout:45000});
+           }
+           async function upload(ref,cur){
+            for(const [id,name] of [['reference',ref],['current',cur]]){
+             const localFile=path.resolve('samples',name);
+             const bytes=await fs.readFile(localFile);
+             assert.equal(createHash('sha256').update(bytes).digest('hex'),expected[name]);
+             await L('#'+id).setInputFiles(localFile);
+             const label=id==='reference'?'refName':'curName';
+             await page.waitForFunction(({label,name})=>document.getElementById(label).textContent.startsWith(name),{label,name});
+             assert.equal(await L('#'+id).evaluate(input=>input.files[0]?.name),name);
             }
-            async function expectText(id, pattern, timeout = 10000) {
-              await page.waitForFunction(({ id, source }) => new RegExp(source).test(document.getElementById(id).textContent), { id, source:pattern.source }, { timeout });
-              return text(id);
+            await status(/사진 입력 완료/,'inputStatus');
+           }
+           async function show(name,selector){
+            await L(selector).screenshot({path:`${output}/${name}.jpg`,type:'jpeg',quality:83,animations:'disabled'});
+           }
+           async function editPoint(id,x,y){
+            const box=L('#'+id);
+            await box.scrollIntoViewIfNeeded();
+            const b=await box.boundingBox();
+            await box.click({position:{x:b.width*x,y:b.height*y}});
+           }
+           async function settings(){
+            if((await L('details.settings').getAttribute('open'))===null)await L('details.settings summary').click();
+           }
+           async function run(){
+            await click('analyze');
+            await page.waitForFunction(()=>!document.getElementById('results').hidden||document.getElementById('status').classList.contains('error'),{}, {timeout:180000});
+            if(!(await L('#results').isVisible()))return {status:'error',message:await L('#status').innerText()};
+            await L('#resultImage').evaluate(im=>im.decode());
+            const [file]=await Promise.all([page.waitForEvent('download',{timeout:15000}),click('downloadJson')]);
+            const json=JSON.parse(await fs.readFile(await file.path(),'utf8'));
+            return {
+             status:json.comparison.assessment.status,
+             message:await L('#changeSummary').innerText(),
+             detector:json.segmentation.method,
+             area:json.metrics,
+             verification:json.registration.verification,
+             overlap:json.registration.overlap_ratio,
+             files:json.metadata,
+             fine:json.segmentation.fine_detail
+            };
+           }
+           async function fileOutputs(){
+            await L('[data-view="current_contour"]').click();
+            await L('#resultImage').evaluate(im=>im.decode());
+            const [tab]=await Promise.all([page.waitForEvent('popup',{timeout:9000}),click('imageLink')]);
+            try{
+             await tab.waitForFunction(()=>document.images[0]?.complete&&document.images[0].naturalWidth>0,{}, {timeout:12000});
+             const size=await tab.evaluate(()=>[document.images[0].naturalWidth,document.images[0].naturalHeight]);
+             assert.deepEqual(size,await L('#resultImage').evaluate(im=>[im.naturalWidth,im.naturalHeight]));
+            } finally {await tab.close();}
+            for(const [id,name] of [['downloadPng','crack-current_contour.png'],['downloadCsv','crack-measurements.csv']]){
+             const [download]=await Promise.all([page.waitForEvent('download',{timeout:15000}),click(id)]);
+             assert.equal(download.suggestedFilename(),name);
+             const body=await fs.readFile(await download.path());
+             if(id==='downloadPng')assert.equal(body.subarray(1,4).toString(),'PNG');
+             else assert(body.toString().includes('current_area_px2,'));
             }
-            async function open() {
-              const deadline=Date.now()+210000;
+            return true;
+           }
+           try{
+            const deadline=Date.now()+240000;
             let deployed=false;
             while(Date.now()<deadline){
-              try{
-                const response=await page.request.get(site,{timeout:10000,headers:{'cache-control':'no-cache'}});
-                deployed=response.ok()&&(await response.text()).includes('static/app.js?v=23');
-                if(deployed)break;
-              }catch{}
-              await new Promise(resolve=>setTimeout(resolve,4000));
+             try{
+              const resp=await page.request.get(site,{timeout:11000,headers:{'cache-control':'no-cache'}});
+              deployed=resp.ok()&&(await resp.text()).includes('static/app.js?v=24');
+              if(deployed)break;
+             }catch{}
+             await new Promise(resolve=>setTimeout(resolve,4500));
             }
-            assert(deployed,'GitHub Pages did not serve the updated script tag');
-            const response = await page.goto(site, { waitUntil: 'domcontentloaded', timeout: 60000 });
-            assert.equal(await page.locator('script[src^="static/app.js"]').getAttribute('src'),'static/app.js?v=23');
-              assert.equal(response.status(), 200);
-              await page.waitForFunction(() => window.cv && cv.Mat, {}, { timeout: 45000 });
-            }
-            async function backToInput() { await L('[data-step="1"]').click(); }
-            async function example(number) {
-              await backToInput();
-              await click(number === 1 ? 'realSample' : 'realSample2');
-              await expectText('refName', number === 1 ? /IMG_0279\.jpg/ : /beam-g6-earlier\.jpg/);
-              await page.waitForFunction(() => !document.querySelector('#realSample2').disabled);
-            }
-            async function snapshot(name, selector) {
-              await L(selector).screenshot({ path:'captures/popup-20261204/'+name+'.jpg', type:'jpeg', quality:78, animations:'disabled' });
-            }
-            async function analyze() {
-              await click('analyze');
-              await page.waitForFunction(() => !document.querySelector('#results').hidden || document.querySelector('#status').classList.contains('error'), {}, { timeout: 180000 });
-              if (!(await L('#results').isVisible())) throw new Error(await text('status'));
-              await L('#resultImage').evaluate(im => im.decode());
-              return await text('changeSummary');
-            }
-            async function download(selector, name) {
-              const [d] = await Promise.all([page.waitForEvent('download'), L(selector).click()]);
-              assert.equal(d.suggestedFilename(), name);
-              return fs.readFile(await d.path());
-            }
-            async function photoPoint(id,x,y) {
-              const locator = L('#'+id);
-              await locator.scrollIntoViewIfNeeded();
-              const box = await locator.boundingBox();
-              await locator.click({position:{ x:box.width*x, y:box.height*y }});
-            }
-            async function settings() { if (!(await L('#adjust details.settings').getAttribute('open') !== null)) await L('#adjust details.settings summary').click(); }
-            async function query(file, status) {
-              await L('#historyPhoto').setInputFiles(file);
-              return expectText('photoSearchStatus',status,60000);
-            }
-            const upload = (name,mimeType,buffer) => ({name,mimeType,buffer});
-            let beam,synthetic,earlier,latest, legacyRecord;
-            const yes = /같은 부위 후보 1건/, none = /일치하는 기록이 없습니다/;
-            try {
-              await check('01 배포 접속·필수 사진·공유 URL', async()=> {
-                await open();
-                assert(await L('#input').isVisible());
-                assert(await L('#inspectionHistory').isVisible());
-                await click('toAdjust');
-                await expectText('inputStatus', /이전 사진과 현재 사진을 모두 선택/);
-                await L('[data-step="3"]').click();
-                assert(await L('#input').isVisible());
-                return {url:page.url(), engines:await page.evaluate(()=>Boolean(window.cv?.Mat))};
-              });
-              await check('02 형식·크기·파일 손상 검사', async()=> {
-                await L('#reference').setInputFiles(upload('invalid.txt','text/plain',Buffer.from('testing')));
-                await expectText('inputStatus',/10MB 이하/);
-                await L('#reference').setInputFiles(upload('large.png','image/png',Buffer.alloc(10485761)));
-                await expectText('inputStatus',/10MB 이하/);
-                await L('#reference').setInputFiles(upload('broken.png','image/png',Buffer.from('broken photo')));
-                await expectText('inputStatus',/이미지를 읽을 수 없습니다/);
-              });
-              await check('03 사진 2 입력·화면 이동·날짜 검사', async()=> {
-                await example(2);
-                await L('#reference_date').fill('2026-11-20');
-                await L('#current_date').fill('2026-11-19');
-                await click('toAdjust');
-                assert(await L('#adjust').isVisible());
-                assert(await L('#inspectionHistory').isVisible());
-                await click('analyze');
-                await expectText('status', /현재 촬영 날짜는 이전 촬영 날짜보다 빠를 수 없습니다/);
-                await backToInput();
-                await L('#reference_date').fill('');
-                await L('#current_date').fill('');
-                await L('#location').fill('콘크리트 보 · 측면');
-                await click('toAdjust');
-                assert.equal(await L('#mode').inputValue(),'auto');
-                await L('#adjust .guide summary').click();
-                assert.match(await L('#adjust .guide').innerText(), /V1, V2/);
-                await settings();
-                assert.equal(await L('#detector').inputValue(),'path');
-                assert(!(await L('#fineSettings').isVisible()));
-              });
-              await check('04 사진 2 자동 정렬·경로 검출·측정', async()=> {
-                const verdict = await analyze();
-                assert.match(verdict,/변화 후보 확인 필요/);
-                const measurements = await text('measurements');
-                assert.match(measurements,/1,859/);
-                assert.match(measurements,/6,286/);
-                assert.match(measurements,/1,198.16/);
-                await snapshot('g6-overlay','#resultImage');
-                await L('[data-view="current_contour"]').click();
-                await snapshot('g6-contour','#resultImage');
-                await L('[data-view="overlay"]').click();
-                return {verdict, measurements, summary: await text('quality'), overlap: await text('overlap'), verification: await text('verificationSummary')};
-              });
-              await check('05 결과 이미지 9종과 원본 링크', async()=> {
-                const views = await L('button[data-view]').all();
-                assert.equal(views.length,9);
-                const images=new Set();
-                for(const tab of views) {
-                  await tab.click();
-                  await L('#resultImage').evaluate(im => im.decode());
-                  const href = await L('#imageLink').getAttribute('href');
-                  assert(href.startsWith('blob:'), href);
-                  images.add(href);
-                }
-                assert(images.size>=7);
-                await L('[data-view="overlay"]').click();
+            assert(deployed,'The updated page was not served by GitHub Pages.');
+            await open();
+            await show('00-input-without-buttons','#input');
+            await upload('IMG_0279.jpg','IMG_0280.jpg');
+            await L('#location').fill('벽체 · 천장 접합부');
+            await show('01-wall-upload','#input');
+            await click('toAdjust');await settings();
+            assert.equal(await L('#detector').inputValue(),'unet');
+            assert(await L('#detector option[value="path"]').isDisabled());
+            report.cases.wallAutomatic=await run();
+            if(report.cases.wallAutomatic.status==='error')await show('02a-wall-automatic-message','#status');
+            else await L('[data-step="2"]').click();
+            await click('startPoints');
+            for(const [id,x,y] of [['refCanvas',214/425,271/502],['curCanvas',561/1109,461/1254],['refCanvas',400/425,342/502],['curCanvas',1060/1109,662/1254]])await editPoint(id,x,y);
+            await click('endPoints');
+            await click('editRegion');
+            for(const [id,x,y] of [['refCanvas',254/425,246/502],['refCanvas',277/425,300/502],['curCanvas',678/1109,402/1254],['curCanvas',716/1109,531/1254]])await editPoint(id,x,y);
+            await click('editRegion');
+            await show('02-wall-adjust','#adjust');
+            report.cases.wallManual=await run();
+            assert.equal(report.cases.wallManual.status,'withheld',report.cases.wallManual.message);
+            assert.match(report.cases.wallManual.message,/원근 정렬 필요/);
+            assert.match(report.cases.wallManual.detector,/U-Net/);
+            assert(report.cases.wallManual.fine?.reference&&report.cases.wallManual.fine?.current);
+            report.cases.wallManual.exportsAndPopup=await fileOutputs();
+            await show('03-wall-result','#results');
           
-                return {views:views.length, distinct:images.size};
-              });
-              await check('05a 결과 원본을 새 탭에서 열기', async()=> {
-                const messages=[];
-                const capture=msg=>messages.push(msg.text().slice(0,160));
-                page.on('console',capture);
-                let popup;
-                try {
-                  [popup]=await Promise.all([page.waitForEvent('popup',{timeout:8000}),L('#imageLink').click()]);
-                  await popup.waitForURL(/^(blob:|data:image\/png)/,{timeout:6500}).catch(()=>{});
-                  const url=popup.url();
-                  const tab=await popup.evaluate(()=>({documentURL:document.URL,title:document.title,images:document.images.length})).catch(e=>({error:e.message.slice(0,150)}));
-                  assert.match(url,/^(blob:|data:image\/png)/,JSON.stringify({url:url.slice(0,160),tab,messages:messages.filter(x=>/data URL|blocked|refused/i.test(x))}));
-                  await popup.waitForFunction(()=>Array.from(document.images).some(im=>im.complete&&im.naturalWidth>0),{}, {timeout:12000});
-                  const displayed=await L('#resultImage').evaluate(im=>[im.naturalWidth,im.naturalHeight]);
-                  const original=await popup.evaluate(()=>[document.images[0].naturalWidth,document.images[0].naturalHeight]);
-                  assert.deepEqual(original,displayed);
-                  await L('[data-view="current_contour"]').click();
-                  await L('#resultImage').evaluate(im=>im.decode());
-                  const [second]=await Promise.all([page.waitForEvent('popup',{timeout:8000}), L('#imageLink').click()]);
-                  try{
-                    await second.waitForFunction(()=>Array.from(document.images).some(im=>im.complete&&im.naturalWidth>0),{}, {timeout:12000});
-                    assert.notEqual(second.url(),url);
-                    assert(await popup.evaluate(()=>document.images[0].complete&&document.images[0].naturalWidth>0));
-                  }finally{await second.close();await L('[data-view="overlay"]').click();}
-                  return {imageLoaded:true,scheme:url.split(':')[0],dimensions:original,otherViewOpened:true};
-                }finally{
-                  page.off('console',capture);
-                  if(popup)await popup.close();
-                }
-              });
-              await check('06 결과 PNG·JSON·CSV 다운로드와 파일 내용', async()=> {
-                const png=await download('#downloadPng','crack-overlay.png');
-                assert.equal(png.subarray(1,4).toString(),'PNG');
-                const data=JSON.parse((await download('#downloadJson','crack-analysis.json')).toString());
-                assert.equal(data.parameters.detector,'path');
-                assert.equal(data.metrics.current_area_px2,6286);
-                const csv=(await download('#downloadCsv','crack-measurements.csv')).toString();
-                assert.match(csv,/current_area_px2,6286/);
-                return {png:png.length,json:data.comparison.assessment,csv:'측정값과 정렬 항목 확인'};
-              });
-              await check('07 점검 기록 저장·ID 필수·텍스트 검색·JSON', async()=> {
-                await L('#saveInspection summary').click();
-                assert(!(await L('#inspectionCrackId').evaluate(input=>input.checkValidity())));
-                await L('#inspectionCrackId').fill('QA-G6');
-                await L('#inspectionNextAction').fill('동일 위치 재촬영');
-                await click('saveInspectionButton');
-                await expectText('inspectionSaveStatus', /점검 기록을 저장했습니다/, 50000);
-                await L('#inspectionSearch').fill('찾을수없는번호');
-                await expectText('historyStatus',/검색 결과가 없습니다/);
-                await L('#inspectionSearch').fill('측면');
-                await expectText('historyStatus',/기록 1건/);
-                await L('#inspectionSearch').fill('qa-g6');
-                await L('#inspectionList button').click();
-                await expectText('inspectionDetail',/동일 위치 재촬영/);
-                const record=JSON.parse((await download('#inspectionDetail button:has-text("기록 JSON 저장")','crack-inspection.json')).toString());
-                const {inspection,...analysis}=record;
-                legacyRecord={...inspection,id:'qa-legacy',crack_id:'QA-LEGACY',analysis};
-                await L('#inspectionSearch').fill('');
-              });
-              await check('08 동일 파일과 다른 실제 균열의 교차 검색', async()=> {
-                await click('searchCurrent');
-                const matched = await expectText('photoSearchStatus',yes,50000);
-                await snapshot('same-file','#inspectionHistory');
-                await click('clearQuery');
-                await example(1);
-                await click('searchCurrent');
-                const mismatch = await expectText('photoSearchStatus',none,50000);
-                await snapshot('different-file','#inspectionHistory');
-                await click('clearQuery');
-                return {matched,mismatch};
-              });
-              await check('09 관계없는 합성 이미지 차단', async()=> {
-                synthetic=upload('angle_only.png','image/png',await (await page.request.get(site+'samples/angle_only.png')).body());
-                return query(synthetic,none);
-              });
-              await check('10 재인코딩한 동일 부위 검색·XFeat 실행·사진 재비교', async()=> {
-                const asset=await page.request.get(site+'samples/beam-g6-later.jpg');
-                assert(asset.ok());
-                beam=await asset.body();
-                latest=upload('beam-g6-later.jpg','image/jpeg',beam);
-                earlier=upload('beam-g6-earlier.jpg','image/jpeg',await (await page.request.get(site+'samples/beam-g6-earlier.jpg')).body());
-                const base64=await page.evaluate(async data=>{
-                  const img=new Image();
-                  img.src='data:image/jpeg;base64,'+data;
-                  await img.decode();
-                  const canvas=document.createElement('canvas');
-                  canvas.width=img.naturalWidth;
-                  canvas.height=img.naturalHeight;
-                  const ctx=canvas.getContext('2d');
-                  ctx.translate(canvas.width/2,canvas.height/2);
-                  ctx.rotate(Math.PI/90);
-                  ctx.filter='brightness(1.04)';
-                  ctx.drawImage(img,-canvas.width/2,-canvas.height/2);
-                  return canvas.toDataURL('image/jpeg',.9).split(',')[1];
-                },beam.toString('base64'));
-                const changed=upload('beam-g6-reencoded.jpg','image/jpeg',Buffer.from(base64,'base64'));
-                assert(!changed.buffer.equals(beam));
-                const found=await query(changed,yes);
-                assert(eventLog.some(([name,status])=>name.endsWith('/xfeat.onnx')&&status===200));
-                await L('#inspectionList button').click();
-                await L('.search-previews img').last().waitFor();
-                await snapshot('reencoded-match','#inspectionHistory');
-                await L('#inspectionDetail button:has-text("이 기록과 새 사진 비교")').click();
-                await expectText('curName',/beam-g6-reencoded/);
-                await expectText('refName',/beam-g6-later/);
-                await click('clearQuery');
-                return {found, xfeat:true, imported:await text('inputStatus')};
-              });
-              await check('11 저장 지속·기록 삭제·예전 기록 연결', async()=> {
-                await page.reload();
-                await expectText('historyStatus',/기록 1건/);
-                await L('#inspectionList button').click();
-                page.once('dialog',dialog=>dialog.accept());
-                await L('#inspectionDetail button:has-text("기록 삭제")').click();
-                await expectText('historyStatus',/저장된 점검 기록이 없습니다/);
-                assert(legacyRecord);
-                await page.evaluate(record=>localStorage.setItem('concrete-crack-lab.inspections.v1',JSON.stringify([record])),legacyRecord);
-                await page.reload();
-                await expectText('historyStatus',/기록 1건/);
-                await query(latest,/사진으로 검색할 수 있는 기록이 없습니다/);
-                await click('clearQuery');
-                await L('#inspectionList button').click();
-                await L('#inspectionDetail input[type=file]').setInputFiles(latest);
-                await expectText('photoSearchStatus',/사진을 연결했습니다/);
-                return query(latest,yes);
-              });
-              await check('12 JPG 드롭·PNG와 WEBP 직접 입력·다른 브라우저 이력 격리', async()=> {
-                const other=await browser.newContext({viewport:{width:390,height:844},locale:'ko-KR'});
-                try {
-                  const screen=await other.newPage();
-                  await screen.goto(site,{waitUntil:'domcontentloaded'});
-                  await screen.waitForFunction(()=>/저장된 점검 기록이 없습니다/.test(document.querySelector('#historyStatus').textContent));
-                  assert(await screen.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
-                  const converted=await screen.evaluate(async b64=>{
-                    const photo=new Image();
-                    photo.src='data:image/jpeg;base64,'+b64;
-                    await photo.decode();
-                    const c=document.createElement('canvas');
-                    c.width=photo.width;c.height=photo.height;
-                    c.getContext('2d').drawImage(photo,0,0);
-                    return c.toDataURL('image/webp').split(',')[1];
-                  },beam.toString('base64'));
-                  await screen.locator('#reference').setInputFiles(synthetic);
-                  await screen.locator('#current').setInputFiles(upload('original.webp','image/webp',Buffer.from(converted,'base64')));
-                  await screen.waitForFunction(()=>/original.webp/.test(document.querySelector('#curName').textContent));
-                  assert.match(await screen.locator('#refName').innerText(),/angle_only/);
-                  await screen.evaluate(async b64=>{
-                    const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
-                    const transfer=new DataTransfer();
-                    transfer.items.add(new File([bytes],'dragged.jpg',{type:'image/jpeg'}));
-                    document.querySelector('#reference').closest('.upload').dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}));
-                  },earlier.buffer.toString('base64'));
-                  await screen.waitForFunction(()=>/dragged.jpg/.test(document.querySelector('#refName').textContent));
-                } finally { await other.close(); }
-              });
-              await check('13 사진 1 수동 대응·점 개수·취소·원본 영역 보완·U-Net', async()=> {
-                await example(1);
-                await snapshot('input','#input');
-                await click('toAdjust');
-                await settings();
-                assert.equal(await L('#detector').inputValue(),'unet');
-                await click('startPoints');
-                await snapshot('point-controls','.point-tools');
-                await photoPoint('refCanvas',.5,.5);
-                await click('endPoints');
-                await expectText('editHint',/같은 수/);
-                await click('undoReference');
-                await click('cancelEdit');
-                assert.equal(await L('#mode').inputValue(),'auto');
-                await click('startPoints');
-                for(const [id,x,y] of [['refCanvas',214/425,271/502],['curCanvas',561/1109,461/1254],['refCanvas',400/425,342/502],['curCanvas',1060/1109,662/1254]]) await photoPoint(id,x,y);
-                await click('endPoints');
-                await snapshot('manual-pair','#adjustPhotos');
-                await click('editRegion');
-                for(const [id,x,y] of [['refCanvas',254/425,246/502],['refCanvas',277/425,300/502],['curCanvas',678/1109,402/1254],['curCanvas',716/1109,531/1254]]) await photoPoint(id,x,y);
-                await expectText('roiStatus', /이전 영역: \d+ × \d+px · 현재 영역: \d+ × \d+px/);
-                await click('editRegion');
-                const verdict=await analyze();
-                assert.match(verdict,/변화 판단 보류 · 원근 정렬 필요/);
-                await L('[data-view="current_contour"]').click();
-                await snapshot('wall-contour','#resultImage');
-                const data=JSON.parse((await download('#downloadJson','crack-analysis.json')).toString());
-                assert(data.segmentation.model && data.segmentation.fine_detail?.reference && data.segmentation.fine_detail?.current);
-                const display=await text('measurements');
-                assert.match(display,/—/);
-                return {verdict, method:data.segmentation.method, supplemental:[data.segmentation.fine_detail.added_common_reference_px2,data.segmentation.fine_detail.added_common_current_px2], values:display, modelParts:eventLog.filter(([name,status])=>name.includes('/concrete-unet.part')&&status===200).length};
-              });
-              await check('14 보완 해제·프리셋·명암과 범위 설정', async()=> {
-                await L('[data-step="2"]').click();
-                await settings();
-                await click('editRegion');
-                await click('clearMicroReference');
-                await click('clearMicroCurrent');
-                await expectText('roiStatus',/이전 영역: 미지정 · 현재 영역: 미지정/);
-                await click('editRegion');
-                await click('presetPrecision');
-                assert.equal(await L('#mode').inputValue(),'manual');
-                assert.equal(await L('#crackRegion').inputValue(),'segment');
-                assert.equal(await L('#guideWidth').inputValue(),'8');
-                await click('presetFine');
-                assert.equal(await L('#crackRegion').inputValue(),'all');
-                assert.equal(await L('#threshold').inputValue(),'6');
-                await L('#brightness').fill('8');
-                await L('#contrast').fill('1.25');
-                await L('#tolerance').fill('5');
-                await expectText('brightnessVal',/8/);
-                await click('reset');
-                assert.equal(await L('#brightness').inputValue(),'0');
-                assert.equal(await L('#contrast').inputValue(),'1');
-                assert.equal(await L('#tolerance').inputValue(),'3');
-              });
-              await check('15 독립 고정점 통과·동일 사진 변화 없음', async()=> {
-                await backToInput();
-                await L('#reference').setInputFiles(earlier);
-                await expectText('refName',/beam-g6-earlier/);
-                await L('#current').setInputFiles(earlier);
-                await expectText('curName',/beam-g6-earlier/);
-                await click('toAdjust');
-                await settings();
-                await L('#detector').selectOption('contrast');
-                await click('startPoints');
-                const features=[[.15,.15],[.8,.18],[.82,.78],[.16,.78],[.48,.52]];
-                for(const [x,y] of features) for(const id of ['refCanvas','curCanvas']) await photoPoint(id,x,y);
-                await click('endPoints');
-                await click('startChecks');
-                await photoPoint('refCanvas',.41,.25);
-                await click('endChecks');
-                await expectText('editHint',/고정점을 두 쌍/);
-                await click('undoCheckReference');
-                for(const [x,y] of [[.41,.25],[.60,.68]]) for(const id of ['refCanvas','curCanvas']) await photoPoint(id,x,y);
-                await click('endChecks');
-                const verdict=await analyze();
-                assert.match(await text('verificationSummary'),/정렬 확인 통과/);
-                assert.match(verdict,/허용 범위 밖 변화 후보 없음/);
-                return {verdict,checks:await text('verificationSummary')};
-              });
-              await check('16 고정점 잘못 지정 시 변화 판단 보류', async()=> {
-                await L('[data-step="2"]').click();
-                await click('startChecks');
-                await click('clearChecks');
-                for(const [id,x,y] of [['refCanvas',.41,.25],['curCanvas',.46,.25],['refCanvas',.60,.68],['curCanvas',.60,.68]]) await photoPoint(id,x,y);
-                await click('endChecks');
-                const verdict=await analyze();
-                assert.match(verdict,/정렬 확인점 검증 실패/);
-                assert.match(await text('verificationSummary'),/미통과/);
-                return {verdict,checks:await text('verificationSummary')};
-              });
-              await check('17 최대 대응점·브라우저 뒤로 가기와 다시 분석', async()=> {
-                await L('[data-step="2"]').click();
-                await click('startPoints');
-                await click('clearPoints');
-                for(let n=0;n<11;n++){const x=.12+(n%4)*.2,y=.13+Math.floor(n/4)*.27; await photoPoint('refCanvas',x,y); await photoPoint('curCanvas',x,y);}
-          
-                await expectText('pointStatus',/이전 10\/10 · 현재 10\/10/);
-                await click('endPoints');
-                await backToInput();
-                await page.goBack();
-                await L('#adjust').waitFor({state:'visible'});
-              });
-              await check('18 분산된 4쌍 원근 정렬과 변화 판정 보류', async()=>{
-                await click('startChecks');
-                await click('clearChecks');
-                await click('endChecks');
-                await click('startPoints');
-                await click('clearPoints');
-                for(const [x,y] of [[.15,.15],[.8,.18],[.82,.78],[.16,.78]])for(const id of ['refCanvas','curCanvas'])await photoPoint(id,x,y);
-                await click('endPoints');
-                const verdict=await analyze();
-                assert.match(await text('quality'),/수동 원근 정렬/);
-                assert.match(verdict,/유효 대응점 부족/);
-                return verdict;
-              });
-            } finally {
-              await fs.writeFile('captures/popup-20261204/checks.json',JSON.stringify({checks:log, modelResponses:eventLog},null,2));
-              console.log('AUDIT_TOTAL', JSON.stringify({passed:log.filter(x=>x.passed).length,failed:log.filter(x=>!x.passed).length}));
-              await browser.close();
+            await open();
+            await upload('beam-g6-earlier.jpg','beam-g6-later.jpg');
+            await L('#location').fill('실험 보 · 측면');
+            await show('04-beam-upload','#input');
+            await click('toAdjust');await settings();
+            await page.waitForFunction(()=>!document.querySelector('#detector option[value="path"]').disabled);
+            assert.equal(await L('#mode').inputValue(),'auto');
+            assert.equal(await L('#detector').inputValue(),'unet');
+            report.cases.beamDefault=await run();
+            if(report.cases.beamDefault.status==='error')await show('05-beam-default','#status');
+            else{
+             await L('[data-view="current_contour"]').click();
+             await L('#resultImage').evaluate(im=>im.decode());
+             await show('05-beam-default','#results');
+             await L('[data-step="2"]').click();
             }
-          })().catch(e=>{console.error(e);process.exitCode=1;});
+            await settings();await L('#detector').selectOption('path');
+            assert.equal(await L('#threshold').inputValue(),'5');
+            assert.equal(await L('#minimum').inputValue(),'5');
+            await show('06-beam-adjust','#adjust');
+            report.cases.beamGuided=await run();
+            assert.equal(report.cases.beamGuided.status,'review',report.cases.beamGuided.message);
+            assert.deepEqual([report.cases.beamGuided.area.reference_area_px2,report.cases.beamGuided.area.current_area_px2],[1859,6286]);
+            assert.deepEqual([report.cases.beamGuided.area.reference_length_px,report.cases.beamGuided.area.current_length_px],[1168.2,1198.16]);
+            await show('07-beam-result','#results');
+            report.cases.beamGuided.exportsAndPopup=await fileOutputs();
+            await show('08-beam-contour','#resultImage');
+          
+            await L('#saveInspection summary').click();await L('#inspectionCrackId').fill('REHEARSAL-G6');await L('#inspectionNextAction').fill('같은 위치 재촬영');await click('saveInspectionButton');
+            await status(/점검 기록을 저장했습니다/,'inspectionSaveStatus');
+            await click('searchCurrent');
+            await status(/같은 부위 후보 1건/,'photoSearchStatus');
+            report.cases.history={same:await L('#photoSearchStatus').innerText()};
+            await L('#historyPhoto').setInputFiles(path.resolve('samples','IMG_0280.jpg'));
+            await status(/일치하는 기록이 없습니다/,'photoSearchStatus');
+            report.cases.history.other=await L('#photoSearchStatus').innerText();
+            await click('searchCurrent');await status(/같은 부위 후보 1건/,'photoSearchStatus');
+            await show('09-history','#inspectionHistory');
+          
+            await L('[data-step="1"]').click();
+            await L('#reference').setInputFiles(path.resolve('samples','IMG_0279.jpg'));
+            await page.waitForFunction(()=>document.getElementById('refName').textContent.includes('IMG_0279.jpg'));
+            await click('toAdjust');
+            assert(await L('#detector option[value="path"]').isDisabled());
+            assert.equal(await L('#detector').inputValue(),'unet');
+            report.cases.pathDisabledOnOtherInput=true;
+            assert.equal(report.pageErrors.length,0,report.pageErrors.join('\n'));
+            report.completed=true;
+           } catch(e) {
+            report.error=e.stack;
+            throw e;
+           }finally{
+            await fs.writeFile(`${output}/report.json`,JSON.stringify(report,null,2));
+            console.log(JSON.stringify(report));
+            await browser.close();
+           }
+          })().catch(error=>{console.error(error);process.exitCode=1;});
           NODE
-          node /tmp/crack-screens/audit.cjs
-      - name: Save observations on the QA branch
+          node /tmp/crack-screens/manual-uploads.cjs
+      - name: Record run and screenshots
         if: always()
         run: |
-          if test -f captures/popup-20261204/checks.json; then
+          if test -f captures/uploads-20261206/report.json; then
             git config user.name github-actions
             git config user.email github-actions@users.noreply.github.com
-            git add captures/popup-20261204
-            git commit -m 'Record result image regression checks' && git push origin HEAD
+            git add captures/uploads-20261206
+            git commit -m 'Record direct file upload rehearsal' && git push origin HEAD
           fi
