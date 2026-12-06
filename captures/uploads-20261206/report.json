@@ -1,6 +1,6 @@
 {
   "site": "https://qkimshic.github.io/concrete-crack-lab/",
-  "createdAt": "2026-12-06T05:27:41.220Z",
+  "createdAt": "2026-12-06T05:29:11.501Z",
   "browser": "158.0.8127.88",
   "files": {
     "IMG_0279.jpg": "759b09f6d55e43721eb6d466969eaa59a318713b27c587f5f7a42674e2aba50a",
@@ -8,7 +8,171 @@
     "beam-g6-earlier.jpg": "ca7b65ed17595654d0894d2e3b408a0a6d57ab16546fa7385261a00b780a6a89",
     "beam-g6-later.jpg": "c633e1eb62c1ba209d53e2acd7b5010e65434a151d223bb36af2188586451316"
   },
-  "cases": {},
+  "cases": {
+    "wallAutomatic": {
+      "status": "error",
+      "message": "정렬 신뢰도가 낮습니다. 수동 기준점을 사용하세요."
+    },
+    "wallManual": {
+      "status": "withheld",
+      "message": "변화 판단 보류 · 원근 정렬 필요",
+      "detector": "U-Net + 명암 보완 + 가는 균열",
+      "area": {
+        "reference_area_px2": 5137,
+        "current_area_px2": 5132,
+        "area_delta_px2": -5,
+        "reference_length_px": 1262.44,
+        "current_length_px": 1346.75,
+        "length_delta_px": 84.31,
+        "area_change_percent": -0.09733307377846992,
+        "length_change_percent": 6.678337188302014,
+        "new_candidate_length_px": null,
+        "missing_candidate_length_px": null
+      },
+      "verification": {
+        "status": "not_set",
+        "reason": null,
+        "threshold_px": 4,
+        "max_error_px": null,
+        "points": []
+      },
+      "overlap": 0.7676868994609796,
+      "files": {
+        "reference_date": "",
+        "current_date": "",
+        "location": "벽체 · 천장 접합부",
+        "reference_file": "IMG_0279.jpg",
+        "current_file": "IMG_0280.jpg"
+      },
+      "fine": {
+        "reference": {
+          "roi": {
+            "x": 253,
+            "y": 245,
+            "width": 23,
+            "height": 54
+          },
+          "native_size": [
+            425,
+            502
+          ],
+          "parameters": {
+            "threshold": 3.5,
+            "minLength": 10,
+            "weak_threshold": 1.575,
+            "direction": "roi_long_axis",
+            "longest": true
+          },
+          "metrics": {
+            "candidate_area_px2": 89,
+            "centerline_length_px": 87.94,
+            "component_count": 1
+          }
+        },
+        "current": {
+          "roi": {
+            "x": 675,
+            "y": 399,
+            "width": 39,
+            "height": 129
+          },
+          "native_size": [
+            1109,
+            1254
+          ],
+          "parameters": {
+            "threshold": 3.5,
+            "minLength": 10,
+            "weak_threshold": 1.575,
+            "direction": "roi_long_axis",
+            "longest": true
+          },
+          "metrics": {
+            "candidate_area_px2": 128,
+            "centerline_length_px": 128.7,
+            "component_count": 1
+          }
+        },
+        "added_common_reference_px2": 47,
+        "added_common_current_px2": 14,
+        "mapping": "source_pixel_forward_raster",
+        "measurement": "union_masks_in_reference_common_region"
+      },
+      "exportsAndPopup": true
+    },
+    "beamDefault": {
+      "status": "review",
+      "message": "변화 후보 확인 필요 · 허용 거리 4px · 최소 구간 8px",
+      "detector": "U-Net + 명암 보완",
+      "area": {
+        "reference_area_px2": 219832,
+        "current_area_px2": 214694,
+        "area_delta_px2": -5138,
+        "reference_length_px": 82843.14,
+        "current_length_px": 72515.7,
+        "length_delta_px": -10327.44,
+        "area_change_percent": -2.337239346409986,
+        "length_change_percent": -12.466258521828124,
+        "new_candidate_length_px": 543.31,
+        "missing_candidate_length_px": 1038.56
+      },
+      "verification": {
+        "status": "not_set",
+        "reason": null,
+        "threshold_px": 4,
+        "max_error_px": null,
+        "points": []
+      },
+      "overlap": 0.9498566243194192,
+      "files": {
+        "reference_date": "",
+        "current_date": "",
+        "location": "실험 보 · 측면",
+        "reference_file": "beam-g6-earlier.jpg",
+        "current_file": "beam-g6-later.jpg"
+      },
+      "fine": null
+    },
+    "beamGuided": {
+      "status": "review",
+      "message": "변화 후보 확인 필요 · 허용 거리 4px · 최소 구간 8px",
+      "detector": "균열 경로 · 명암 기반",
+      "area": {
+        "reference_area_px2": 1859,
+        "current_area_px2": 6286,
+        "area_delta_px2": 4427,
+        "reference_length_px": 1168.2,
+        "current_length_px": 1198.16,
+        "length_delta_px": 29.96,
+        "area_change_percent": 238.13878429263045,
+        "length_change_percent": 2.5646293442903643,
+        "new_candidate_length_px": 415.63,
+        "missing_candidate_length_px": 308.91
+      },
+      "verification": {
+        "status": "not_set",
+        "reason": null,
+        "threshold_px": 4,
+        "max_error_px": null,
+        "points": []
+      },
+      "overlap": 0.9498566243194192,
+      "files": {
+        "reference_date": "",
+        "current_date": "",
+        "location": "실험 보 · 측면",
+        "reference_file": "beam-g6-earlier.jpg",
+        "current_file": "beam-g6-later.jpg"
+      },
+      "fine": null,
+      "exportsAndPopup": true
+    },
+    "history": {
+      "same": "beam-g6-later.jpg · 같은 부위 후보 1건",
+      "other": "IMG_0280.jpg · 일치하는 기록이 없습니다. (0건)"
+    },
+    "pathDisabledOnOtherInput": true
+  },
   "pageErrors": [],
-  "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(await L('#detector option[value=\"path\"]').isDisabled())\n\n    at /tmp/crack-screens/manual-uploads.cjs:112:3"
+  "completed": true
 }
