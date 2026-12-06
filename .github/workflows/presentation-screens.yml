@@ -128,7 +128,7 @@ jobs:
             await show('01-wall-upload','#input');
             await click('toAdjust');await settings();
             assert.equal(await L('#detector').inputValue(),'unet');
-            assert(await L('#detector option[value="path"]').isDisabled());
+            assert(await L('#detector option[value="path"]').evaluate(option=>option.disabled&&option.hidden),'The G6 guide is enabled for an unrelated pair.');
             report.cases.wallAutomatic=await run();
             if(report.cases.wallAutomatic.status==='error')await show('02a-wall-automatic-message','#status');
             else await L('[data-step="2"]').click();
@@ -190,7 +190,7 @@ jobs:
             await L('#reference').setInputFiles(path.resolve('samples','IMG_0279.jpg'));
             await page.waitForFunction(()=>document.getElementById('refName').textContent.includes('IMG_0279.jpg'));
             await click('toAdjust');
-            assert(await L('#detector option[value="path"]').isDisabled());
+            assert(await L('#detector option[value="path"]').evaluate(option=>option.disabled&&option.hidden),'The G6 guide is enabled for an unrelated pair.');
             assert.equal(await L('#detector').inputValue(),'unet');
             report.cases.pathDisabledOnOtherInput=true;
             assert.equal(report.pageErrors.length,0,report.pageErrors.join('\n'));
@@ -213,5 +213,5 @@ jobs:
             git config user.name github-actions
             git config user.email github-actions@users.noreply.github.com
             git add captures/uploads-20261206
-            git commit -m 'Record direct file upload rehearsal' && git push origin HEAD
+            git commit -m 'Record direct file upload verification' && git push origin HEAD
           fi
