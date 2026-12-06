@@ -24,7 +24,7 @@ jobs:
            const path=require('node:path');
            const {createHash}=require('node:crypto');
            const site='https://qkimshic.github.io/concrete-crack-lab/';
-           const output='captures/final-rehearsal-20261206';
+           const output='captures/final-confirmed-20261206';
            const expected={
             'IMG_0279.jpg':'759b09f6d55e43721eb6d466969eaa59a318713b27c587f5f7a42674e2aba50a',
             'IMG_0280.jpg':'30bcd5769b2cdf1b2c08bbf58df204bf078394f5ca49fc449bea4f4766021531',
@@ -204,7 +204,7 @@ jobs:
             report.cases.beamGuided.exportsAndPopup=await fileOutputs();
             await show('08-beam-contour','#resultImage');
           
-            await L('#saveInspection summary').click();await L('#inspectionCrackId').fill('REHEARSAL-G6');await L('#inspectionNextAction').fill('같은 위치 재촬영');await click('saveInspectionButton');
+            await L('#saveInspection summary').click();await L('#inspectionCrackId').fill('G6-01');await L('#inspectionNextAction').fill('같은 위치 재촬영');await click('saveInspectionButton');
             await status(/점검 기록을 저장했습니다/,'inspectionSaveStatus');
             await click('searchCurrent');
             await status(/같은 부위 후보 1건/,'photoSearchStatus');
@@ -218,10 +218,21 @@ jobs:
             await status(/일치하는 기록이 없습니다/,'photoSearchStatus');
             report.cases.history.synthetic=await L('#photoSearchStatus').innerText();
             await click('clearQuery');
-            await L('#inspectionSearch').fill('REHEARSAL-G6');
+            await L('#inspectionSearch').fill('G6-01');
+            const resizedPhoto=await L('#current').evaluate(async input=>{
+             const bitmap=await createImageBitmap(input.files[0]);
+             const canvas=document.createElement('canvas');
+             canvas.width=Math.round(bitmap.width*.80);canvas.height=Math.round(bitmap.height*.80);
+             canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+             return canvas.toDataURL('image/jpeg',.86).split(',')[1];
+            });
+            await L('#historyPhoto').setInputFiles({name:'g6-resized-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from(resizedPhoto,'base64')});
+            await page.waitForFunction(()=>/같은 부위 후보|일치하는 기록이 없습니다|불러오지|오류/.test(document.getElementById('photoSearchStatus').textContent),{}, {timeout:90000});
+            report.cases.history.resized=await L('#photoSearchStatus').innerText();
+            await L('#historyPhoto').setInputFiles(path.resolve('samples','beam-g6-later.jpg'));
+            await status(/같은 부위 후보 1건/,'photoSearchStatus');
             await L('#inspectionList button').first().click();
             await page.getByRole('button',{name:'이 기록과 새 사진 비교'}).click();
-            await L('#inspectionDetail input[type="file"]').setInputFiles(path.resolve('samples','beam-g6-later.jpg'));
             await status(/기록의 마지막 사진과 새 사진을 불러왔습니다/,'inputStatus');
             assert.match(await L('#refName').innerText(),/^beam-g6-later.jpg/);
             assert.match(await L('#curName').innerText(),/^beam-g6-later.jpg/);
@@ -265,9 +276,9 @@ jobs:
       - name: Record run and screenshots
         if: always()
         run: |
-          if test -f captures/final-rehearsal-20261206/report.json; then
+          if test -f captures/final-confirmed-20261206/report.json; then
             git config user.name github-actions
             git config user.email github-actions@users.noreply.github.com
-            git add captures/final-rehearsal-20261206
+            git add captures/final-confirmed-20261206
             git commit -m 'Record final classroom rehearsal' && git push origin HEAD
           fi
