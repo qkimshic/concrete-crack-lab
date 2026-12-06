@@ -1,0 +1,14 @@
+{
+  "site": "https://qkimshic.github.io/concrete-crack-lab/",
+  "createdAt": "2026-12-06T05:27:41.220Z",
+  "browser": "158.0.8127.88",
+  "files": {
+    "IMG_0279.jpg": "759b09f6d55e43721eb6d466969eaa59a318713b27c587f5f7a42674e2aba50a",
+    "IMG_0280.jpg": "30bcd5769b2cdf1b2c08bbf58df204bf078394f5ca49fc449bea4f4766021531",
+    "beam-g6-earlier.jpg": "ca7b65ed17595654d0894d2e3b408a0a6d57ab16546fa7385261a00b780a6a89",
+    "beam-g6-later.jpg": "c633e1eb62c1ba209d53e2acd7b5010e65434a151d223bb36af2188586451316"
+  },
+  "cases": {},
+  "pageErrors": [],
+  "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(await L('#detector option[value=\"path\"]').isDisabled())\n\n    at /tmp/crack-screens/manual-uploads.cjs:112:3"
+}
