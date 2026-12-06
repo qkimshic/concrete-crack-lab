@@ -3,9 +3,8 @@ const files={},photos={},points={reference:[],current:[]};
 const checkpoints={reference:[],current:[]};
 const photoKeys=['reference','current'];
 const captureDateIds=['reference_date','current_date'];
-let result=null,sample='',revision=0,busy=false,activeView='overlay';
+let result=null,revision=0,busy=false,activeView='overlay';
 const resultImageUrls=new Map();
-let photoRevision=0,loadingExample=false;
 const photoRequests={reference:0,current:0};
 const microRegions={reference:null,current:null},regionStarts={reference:null,current:null};
 const canvasIds={reference:'refCanvas',current:'curCanvas'};
@@ -43,8 +42,7 @@ function clearCheckpoints(){
  updateCheckControls();
 }
 function updateBusyControls(){
- const locked=busy||loadingExample;
- for(const id of ['analyze','realSample','realSample2'])$(id).disabled=locked;
+ $('analyze').disabled=busy;
 }
 function render(key){
  const canvas=$(canvasIds[key]),image=photos[key];
@@ -89,17 +87,10 @@ function setCaptureDate(id,value=''){
  input.value=value;
  syncCaptureDate(input);
 }
-function clearSampleMetadata(){
- if(!sample)return;
- sample='';
- updatePathOption(false);
- for(const id of captureDateIds)setCaptureDate(id);
- $('location').value='';
-}
 function clearPhoto(key){
  syncFileSelection(key,null);
  delete files[key];delete photos[key];points[key]=[];microRegions[key]=null;regionStarts[key]=null;
- clearSampleMetadata();clearCheckpoints();
+ updatePathOption(false);clearCheckpoints();
  $(canvasIds[key]).style.display='none';
  $(key==='reference'?'refName':'curName').textContent='';
  invalidate();renderPhotos();
@@ -113,7 +104,6 @@ function loadUserPhoto(key,file){
 }
 async function load(key,file){
  if(!file)return false;
- photoRevision++;
  const request=++photoRequests[key];
  if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>10485760){
   clearPhoto(key);
@@ -125,9 +115,11 @@ async function load(key,file){
   if(request!==photoRequests[key])return;
   files[key]=file;photos[key]=image;syncFileSelection(key,file);
   points[key]=[];microRegions[key]=null;regionStarts[key]=null;
-  clearSampleMetadata();clearCheckpoints();invalidate();
+  updatePathOption(false);clearCheckpoints();invalidate();
   showPhotoInfo(key,file,image);renderPhotos();
-  status('사진 입력 완료.');return true;
+  status('사진 입력 완료.');
+  refreshBeamPathOption();
+  return true;
  }catch{
   if(request===photoRequests[key]){clearPhoto(key);status('이미지를 읽을 수 없습니다.','error');}
  }
@@ -181,6 +173,26 @@ function updatePathOption(available){
  if(!available&&$('detector').value==='path')$('detector').value='unet';
  detectorControls();
 }
+async function refreshBeamPathOption(){
+ const selected=beamPathGuide.photos.map(({key,size})=>{
+  const file=files[key];
+  return file?.size===size?file:null;
+ });
+ if(selected.some(file=>!file)||!globalThis.crypto?.subtle)return;
+ try{
+  const matches=await Promise.all(beamPathGuide.photos.map(async ({sha256},index)=>{
+   const bytes=await selected[index].arrayBuffer();
+   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+   const hex=Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('');
+   return hex===sha256;
+  }));
+  if(matches.every(Boolean)&&beamPathGuide.photos.every(({key},index)=>files[key]===selected[index])){
+   updatePathOption(true);
+  }
+ }catch{
+  // The optional image-specific guide is unavailable when the files cannot be verified.
+ }
+}
 function detectorControls(){
  const usingPath=$('detector').value==='path';
  $('crackRegion').disabled=usingPath;
@@ -192,7 +204,16 @@ function detectorControls(){
  $('refineSettings').hidden=!usingModel;
  $('contrastSettings').hidden=usingModel&&!$('refine').checked;
 }
-$('detector').onchange=()=>{detectorControls();invalidate()};
+$('detector').onchange=()=>{
+ if($('detector').value==='path'){
+  for(const [id,value] of Object.entries(beamPathGuide.settings)){
+   $(id).value=value;
+   if($(id+'Val'))$(id+'Val').textContent=value;
+  }
+ }
+ detectorControls();
+ invalidate();
+};
 $('refine').onchange=()=>{detectorControls();invalidate()};
 $('mode').onchange=()=>{points.reference=[];points.current=[];$('manualHelp').hidden=!isManual();$('manualInstructions').textContent='두 사진의 같은 지점을 같은 순서로 2~10쌍 선택하세요.';renderPhotos();invalidate()};
 $('clearPoints').onclick=()=>{points.reference=[];points.current=[];renderPhotos();invalidate()};
@@ -221,54 +242,6 @@ function applyAnalysisPreset(precision) {
 }
 $('presetPrecision').onclick=()=>applyAnalysisPreset(true);
 $('presetFine').onclick=()=>applyAnalysisPreset(false);
-async function prepareExamplePhoto(item){
- const response=await fetch(`samples/${item.name}`);
- if(!response.ok)throw Error('실제 사진을 불러오지 못했습니다.');
- const file=new File([await response.blob()],item.name,{type:'image/jpeg'});
- const image=await decodePhoto(file);
- if(image.naturalWidth!==item.width||image.naturalHeight!==item.height)throw Error('실제 사진의 크기를 확인하세요.');
- return {item,file,image};
-}
-async function loadExample(example){
- if(busy||loadingExample)return;
- loadingExample=true;
- const request=++photoRevision;
- for(const key of photoKeys)photoRequests[key]++;
- invalidate();
- const initialRevision=revision;
- updateBusyControls();status('실제 사진을 불러오는 중…');
- try{
-  const prepared=await Promise.all(example.photos.map(prepareExamplePhoto));
-  if(request!==photoRevision||initialRevision!==revision){
-   if(request===photoRevision)status('입력이 변경되었습니다. 사진을 다시 불러오세요.','stale');
-   return;
-  }
-  $('reset').onclick();
-  $('mode').value='auto';$('mode').onchange();
-  updatePathOption(example.detector==='path');
-  $('detector').value=example.detector||'unet';
-  detectorControls();
-  for(const [id,value] of Object.entries(example.settings||{})){
-   $(id).value=value;
-   if($(id+'Val'))$(id+'Val').textContent=value;
-  }
-  for(const {item,file,image} of prepared){
-   const {key}=item;
-   files[key]=file;
-   photos[key]=image;
-   microRegions[key]=null;
-   checkpoints[key]=[];
-   syncFileSelection(key,file);
-   showPhotoInfo(key,file,image);
-  }
-  for(const id of captureDateIds)setCaptureDate(id);
-  $('location').value=example.location||'';
-  sample=example.label;setEditing('idle');
-  renderPhotos();status('실제 균열 사진을 불러왔습니다.');
- }catch(error){status(error.message||'실제 사진을 불러오지 못했습니다.','error');}
- finally{loadingExample=false;updateBusyControls();}
-}
-for(const [id,example] of Object.entries(samplePairs))$(id).onclick=()=>loadExample(example);
 function metric(label,value,unit){const box=document.createElement('div');box.className='stat';for(const [tag,t] of [['small',label],['strong',value],['em',unit]]){const a=document.createElement(tag);a.textContent=t;box.append(a)}return box}
 function showView(view){if(!result?.images[view])return;const scope=result.parameters.detector==='path'?'지정 경로 주변':result.segmentation.fine_detail?'분석 영역':result.comparison?.scope==='segment'?'지정 구간':result.parameters.guide?'대응점 주변':'사진 전체';activeView=view;$('resultLegend').hidden=view!=='overlay';$('viewExplanation').textContent=({overlay:result.comparison.assessment.status==='withheld'?'노란색: 판정 제외 · 어두운 영역: 분석 범위 밖':'어두운 영역: 공통 분석 범위 밖',reference_contour:`이전 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,current_contour:`현재 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,reference_preprocessed:result.segmentation.method.startsWith('U-Net')?'이전 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'기준 사진의 잡음 제거·국부 명암 보정 결과입니다.',current_preprocessed:result.segmentation.method.startsWith('U-Net')?'현재 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'현재 사진의 잡음 제거·국부 명암 보정 결과입니다.',matches:result.registration.manual?'같은 번호가 같은 지점입니다. 초록색은 사용, 빨간색은 제외된 점입니다.':'두 사진의 대응점 중 RANSAC으로 선택한 내점을 최대 60쌍 표시합니다.',aligned:'현재 사진을 기준 사진의 좌표계로 정렬했습니다.',current_mask:`현재 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`,reference_mask:`이전 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`})[view]||'';if(view==='matches'&&result.registration.verification.status!=='not_set')$('viewExplanation').textContent+=' 파란색 V1·V2는 정렬 확인점입니다.';
  if(!resultImageUrls.has(view)){
@@ -357,7 +330,7 @@ function analysisOptions(){
  }
  options.detector=$('detector').value;
  if(options.detector==='path'){
-  options.crackGuides=Object.fromEntries(samplePairs.realSample2.photos.map(item=>[item.key,item.crackGuide]));
+  options.crackGuides=Object.fromEntries(beamPathGuide.photos.map(item=>[item.key,item.crackGuide]));
  }
  options.refine=options.detector==='unet'&&$('refine').checked;
  options.guide=$('crackRegion').value!=='all';
@@ -377,7 +350,7 @@ function fineAnalysis(){
  return fine;
 }
 $('analyze').onclick=async()=>{
- if(busy||loadingExample)return;
+ if(busy)return;
  if($('photoAction').value!=='idle'){status('점 또는 영역 입력을 완료하세요.','error');return;}
  if(!files.reference||!files.current){status('이전 사진과 현재 사진을 모두 입력하세요.','error');return;}
  if(isManual()&&(points.reference.length<2||points.reference.length!==points.current.length)){
@@ -401,7 +374,7 @@ $('analyze').onclick=async()=>{
   await new Promise(resolve=>setTimeout(resolve,80));
   if(version!==revision){status('분석 중 입력이 변경되었습니다. 다시 실행하세요.','stale');return;}
   const options=analysisOptions();
-  const metadata={reference_date,current_date,location:$('location').value,sample,
+  const metadata={reference_date,current_date,location:$('location').value,
    reference_file:files.reference.name,current_file:files.current.name};
   const fine=options.fineEnabled?fineAnalysis():{};
   const data=await cvAnalyze(cv,photoData('reference'),photoData('current'),options,
@@ -477,7 +450,7 @@ const screens=['input','adjust','results'];
 const photoSlot=document.createComment('photo-pair');
 $('photoPair').before(photoSlot);
 function navigate(number, push=true){
- if(number>=2&&(!photos.reference||!photos.current||loadingExample)){
+ if(number>=2&&(!photos.reference||!photos.current)){
   number=1;status('이전 사진과 현재 사진을 모두 선택하세요.','error');
  }
  if(number===3&&!result){number=2;status('다음 버튼을 눌러 분석을 실행하세요.');}
@@ -565,7 +538,7 @@ window.addEventListener('popstate',followLocation);
 setEditing('idle');followLocation();
 
 const inspectionHistory=initializeInspectionHistory(()=>result,download,()=>({...files}),async(previous,current,record)=>{
- if(busy||loadingExample)throw Error('분석이 끝난 뒤 다시 선택하세요.');
+ if(busy)throw Error('분석이 끝난 뒤 다시 선택하세요.');
  navigate(1);
  const loaded=await Promise.all([load('reference',previous),load('current',current)]);
  if(loaded.some(ok=>!ok))throw Error('비교 사진을 불러올 수 없습니다.');
