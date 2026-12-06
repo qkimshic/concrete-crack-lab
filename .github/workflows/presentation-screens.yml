@@ -1,4 +1,4 @@
-name: Rehearse two manual photo uploads on Pages
+name: Verify final classroom demonstration on Pages
 on:
   push:
     branches: ['qa/presentation-screens-20261203']
@@ -24,7 +24,7 @@ jobs:
            const path=require('node:path');
            const {createHash}=require('node:crypto');
            const site='https://qkimshic.github.io/concrete-crack-lab/';
-           const output='captures/uploads-20261206';
+           const output='captures/final-rehearsal-20261206';
            const expected={
             'IMG_0279.jpg':'759b09f6d55e43721eb6d466969eaa59a318713b27c587f5f7a42674e2aba50a',
             'IMG_0280.jpg':'30bcd5769b2cdf1b2c08bbf58df204bf078394f5ca49fc449bea4f4766021531',
@@ -123,6 +123,20 @@ jobs:
             assert(deployed,'The updated page was not served by GitHub Pages.');
             await open();
             await show('00-input-without-buttons','#input');
+            await click('toAdjust');
+            await status(/모두 선택/,'inputStatus');
+            assert(await L('#input').isVisible());
+            const sources={};
+            for(const [name,digest] of Object.entries(expected)){
+             const response=await page.request.get(site+'samples/'+name,{timeout:25000});
+             assert.equal(response.status(),200,name);
+             assert.equal(createHash('sha256').update(await response.body()).digest('hex'),digest,name);
+             sources[name]=response.status();
+            }
+            report.cases.publicFiles=sources;
+            await L('#reference').setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
+            await status(/10MB 이하 사진/,'inputStatus');
+            report.cases.inputValidation=true;
             await upload('IMG_0279.jpg','IMG_0280.jpg');
             await L('#location').fill('벽체 · 천장 접합부');
             await show('01-wall-upload','#input');
@@ -135,6 +149,14 @@ jobs:
             await click('startPoints');
             for(const [id,x,y] of [['refCanvas',214/425,271/502],['curCanvas',561/1109,461/1254],['refCanvas',400/425,342/502],['curCanvas',1060/1109,662/1254]])await editPoint(id,x,y);
             await click('endPoints');
+            assert.equal(await L('#mode').inputValue(),'manual');
+            await show('10-wall-points','#adjustPhotos');
+            await L('.guide summary').click();
+            await show('11-guidance','.guide');
+            await L('.guide summary').click();
+            await click('startChecks');
+            await show('12-fixed-point-tools','.point-tools');
+            await click('cancelEdit');
             await click('editRegion');
             for(const [id,x,y] of [['refCanvas',254/425,246/502],['refCanvas',277/425,300/502],['curCanvas',678/1109,402/1254],['curCanvas',716/1109,531/1254]])await editPoint(id,x,y);
             await click('editRegion');
@@ -146,6 +168,12 @@ jobs:
             assert(report.cases.wallManual.fine?.reference&&report.cases.wallManual.fine?.current);
             report.cases.wallManual.exportsAndPopup=await fileOutputs();
             await show('03-wall-result','#results');
+            await show('13-wall-contour','#resultImage');
+            for(const tab of await L('#result .tabs button').all()){
+             await tab.click();
+             await L('#resultImage').evaluate(im=>im.decode());
+            }
+            report.cases.wallManual.resultTabs=await L('#result .tabs button').count();
           
             await open();
             await upload('beam-g6-earlier.jpg','beam-g6-later.jpg');
@@ -172,6 +200,7 @@ jobs:
             assert.deepEqual([report.cases.beamGuided.area.reference_area_px2,report.cases.beamGuided.area.current_area_px2],[1859,6286]);
             assert.deepEqual([report.cases.beamGuided.area.reference_length_px,report.cases.beamGuided.area.current_length_px],[1168.2,1198.16]);
             await show('07-beam-result','#results');
+            await show('14-beam-overlay','#resultImage');
             report.cases.beamGuided.exportsAndPopup=await fileOutputs();
             await show('08-beam-contour','#resultImage');
           
@@ -185,6 +214,33 @@ jobs:
             report.cases.history.other=await L('#photoSearchStatus').innerText();
             await click('searchCurrent');await status(/같은 부위 후보 1건/,'photoSearchStatus');
             await show('09-history','#inspectionHistory');
+            await L('#historyPhoto').setInputFiles(path.resolve('samples','angle_only.png'));
+            await status(/일치하는 기록이 없습니다/,'photoSearchStatus');
+            report.cases.history.synthetic=await L('#photoSearchStatus').innerText();
+            await click('clearQuery');
+            await L('#inspectionSearch').fill('REHEARSAL-G6');
+            await L('#inspectionList button').first().click();
+            await page.getByRole('button',{name:'이 기록과 새 사진 비교'}).click();
+            await L('#inspectionDetail input[type="file"]').setInputFiles(path.resolve('samples','beam-g6-later.jpg'));
+            await status(/기록의 마지막 사진과 새 사진을 불러왔습니다/,'inputStatus');
+            assert.match(await L('#refName').innerText(),/^beam-g6-later.jpg/);
+            assert.match(await L('#curName').innerText(),/^beam-g6-later.jpg/);
+            report.cases.history.recompare=true;
+            await click('toAdjust');
+            await click('startChecks');
+            for(const [x,y] of [[.20,.22],[.77,.61]]){
+             await editPoint('refCanvas',x,y);
+             await editPoint('curCanvas',x,y);
+            }
+            await click('endChecks');
+            await settings();await L('#detector').selectOption('contrast');
+            const same=await run();
+            assert.equal(same.verification.status,'passed',same.message);
+            assert.equal(same.status,'none_detected',same.message);
+            report.cases.fixedPointRecheck=same;
+            await L('[data-view="matches"]').click();
+            await L('#resultImage').evaluate(im=>im.decode());
+            await show('15-fixed-point-result','#resultImage');
           
             await L('[data-step="1"]').click();
             await L('#reference').setInputFiles(path.resolve('samples','IMG_0279.jpg'));
@@ -209,9 +265,9 @@ jobs:
       - name: Record run and screenshots
         if: always()
         run: |
-          if test -f captures/uploads-20261206/report.json; then
+          if test -f captures/final-rehearsal-20261206/report.json; then
             git config user.name github-actions
             git config user.email github-actions@users.noreply.github.com
-            git add captures/uploads-20261206
-            git commit -m 'Record direct file upload verification' && git push origin HEAD
+            git add captures/final-rehearsal-20261206
+            git commit -m 'Record final classroom rehearsal' && git push origin HEAD
           fi
