@@ -246,7 +246,7 @@ function applyAnalysisPreset(precision) {
 $('presetPrecision').onclick=()=>applyAnalysisPreset(true);
 $('presetFine').onclick=()=>applyAnalysisPreset(false);
 function metric(label,value,unit){const box=document.createElement('div');box.className='stat';for(const [tag,t] of [['small',label],['strong',value],['em',unit]]){const a=document.createElement(tag);a.textContent=t;box.append(a)}return box}
-function showView(view){if(!result?.images[view])return;const scope=result.parameters.detector==='path'?'지정 경로 주변':result.segmentation.fine_detail?'분석 영역':result.comparison?.scope==='segment'?'지정 구간':result.parameters.guide?'대응점 주변':'사진 전체';activeView=view;$('resultLegend').hidden=view!=='overlay';$('viewExplanation').textContent=({overlay:result.comparison.assessment.status==='withheld'?'노란색: 판정 제외 · 어두운 영역: 분석 범위 밖':'어두운 영역: 공통 분석 범위 밖',reference_contour:`이전 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,current_contour:`현재 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,reference_preprocessed:result.segmentation.method.startsWith('U-Net')?'이전 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'기준 사진의 잡음 제거·국부 명암 보정 결과입니다.',current_preprocessed:result.segmentation.method.startsWith('U-Net')?'현재 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'현재 사진의 잡음 제거·국부 명암 보정 결과입니다.',matches:result.registration.manual?'같은 번호가 같은 지점입니다. 초록색은 사용, 빨간색은 제외된 점입니다.':'두 사진의 대응점 중 RANSAC으로 선택한 내점을 최대 60쌍 표시합니다.',aligned:'현재 사진을 기준 사진의 좌표계로 정렬했습니다.',current_mask:`현재 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`,reference_mask:`이전 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`})[view]||'';if(view==='matches'&&result.registration.verification.status!=='not_set')$('viewExplanation').textContent+=' 파란색 V1·V2는 정렬 확인점입니다.';
+function showView(view){if(!result?.images[view])return;const scope=result.parameters.detector==='path'?'지정 경로 주변':result.segmentation.fine_detail?'분석 영역':result.comparison?.scope==='segment'?'지정 구간':result.parameters.guide?'특징점 주변':'사진 전체';activeView=view;$('resultLegend').hidden=view!=='overlay';$('viewExplanation').textContent=({overlay:result.comparison.assessment.status==='withheld'?'노란색은 위치 일치 여부를 확인하지 못한 후보입니다. 어두운 부분은 공통 분석 범위 밖입니다.':'어두운 부분은 두 사진의 공통 분석 범위 밖입니다.',reference_contour:`이전 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,current_contour:`현재 ${scope}의 균열 후보 윤곽선입니다. 변화 비교는 공통 영역만 사용합니다.`,reference_preprocessed:result.segmentation.method.startsWith('U-Net')?'이전 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'기준 사진의 잡음 제거·국부 명암 보정 결과입니다.',current_preprocessed:result.segmentation.method.startsWith('U-Net')?'현재 사진의 U-Net 입력 RGB 영상입니다. (256×256px)':'현재 사진의 잡음 제거·국부 명암 보정 결과입니다.',matches:result.registration.manual?'같은 번호가 같은 지점입니다. 초록색은 사용, 빨간색은 제외된 점입니다.':'자동 정렬에 사용한 특징점을 최대 60쌍 표시합니다.',aligned:'현재 사진을 기준 사진의 좌표계로 정렬했습니다.',current_mask:`현재 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`,reference_mask:`이전 ${scope}의 균열 후보입니다. 흰색은 후보 픽셀입니다.`})[view]||'';if(view==='matches'&&result.registration.verification.status!=='not_set')$('viewExplanation').textContent+=' 파란색 V1·V2는 정렬 오차를 확인하는 고정점입니다.';
  if(!resultImageUrls.has(view)){
   resultImageUrls.set(view,URL.createObjectURL(result.images[view]));
  }
@@ -260,17 +260,17 @@ function display(){
  const assessment=comparison.assessment;
  $('empty').hidden=true;
  $('result').hidden=false;
- const matches=r.manual?`사용 ${r.inliers}/${r.matches}쌍`:`내점 ${r.inliers}/${r.matches}`;
+ const matches=`특징점 ${r.matches}쌍 중 ${r.inliers}쌍 사용`;
  $('quality').textContent=`${result.segmentation.method} · ${r.method} · ${matches}`;
- $('overlap').textContent=`사진 겹침 ${(r.overlap_ratio*100).toFixed(1)}%`;
+ $('overlap').textContent=`두 사진이 겹치는 비율 ${(r.overlap_ratio*100).toFixed(1)}%`;
  $('scopeSummary').hidden=!result.parameters.guide;
- const scope=result.segmentation.fine_detail?'가는 균열 포함':comparison.scope==='segment'?'지정 구간':'대응점 주변';
+ const scope=result.segmentation.fine_detail?'가는 균열 포함':comparison.scope==='segment'?'지정 구간':'특징점 주변';
  $('scopeSummary').textContent=`${scope} · 공통 분석 ${comparison.analysis_area_px2.toLocaleString()}px²`;
 
  displayVerification(r.verification,assessment.reason);
  const number=value=>value===null?'—':value.toLocaleString(undefined,{maximumFractionDigits:2});
  $('stats').replaceChildren(
-  metric('정렬 잔차 중앙값',r.median_error_px===null?'—':r.median_error_px.toFixed(2),'px · 대응점 기준')
+  metric('정렬에 사용한 점의 오차 (중앙값)',r.median_error_px===null?'—':r.median_error_px.toFixed(2),'px')
  );
  const rows=[
   ['후보 면적 (px²)',m.reference_area_px2,m.current_area_px2,m.area_delta_px2],
@@ -295,23 +295,27 @@ function display(){
  showView('overlay');
 }
 function displayVerification(verification,assessmentReason){
- const {status:state,reason,points:checks,threshold_px:threshold}=verification;
+ const {reason,points:checks}=verification;
  const summary=$('verificationSummary'),help=$('recaptureHelp');
  const errors=checks.map((check,index)=>`V${index+1} ${check.error_px===null?'—':`${check.error_px.toFixed(2)}px`}`);
- summary.textContent=state==='not_set'?'정렬 확인점 미지정':
-  `정렬 확인 ${state==='passed'?'통과':'미통과'} · ${errors.join(' · ')} · 기준 ${threshold}px`;
+ summary.textContent=errors.length?`고정점 오차 · ${errors.join(' · ')}`:'';
+ summary.hidden=!errors.length;
  let advice='';
- if(reason==='reused_fit_point')advice='대응점과 떨어진 같은 벽면의 고정점을 확인점으로 선택하세요.';
- if(reason==='outside_overlap')advice='두 사진에 공통으로 보이는 벽면 안에서 확인점을 지정하세요.';
- if(reason==='error_exceeded')advice='확인점 순서와 위치를 확인하세요. 오차가 계속 크면 같은 벽면이 넓게 겹치도록 다시 촬영하세요.';
- if(!advice&&['similarity_only','few_correspondences','registration_error'].includes(assessmentReason)){
-  advice='같은 벽면의 고정점을 위·아래와 좌·우에 분산해 지정하세요. 고정점이 적으면 촬영 위치를 가까운 각도로 맞추세요.';
+ if(reason==='reused_fit_point')advice='같은 면에서 특징점으로 사용하지 않은 곳을 고정점으로 찍으세요.';
+ if(reason==='outside_overlap')advice='두 사진에 모두 보이는 같은 면에 고정점을 찍으세요.';
+ if(reason==='error_exceeded')advice='고정점 V1·V2가 두 사진에서 각각 같은 곳인지 확인하세요.';
+ if(!advice&&assessmentReason==='similarity_only'){
+  advice='원근을 맞추려면 같은 면의 위아래와 좌우에 특징점을 4쌍 이상 찍으세요.';
+ }else if(!advice&&assessmentReason==='few_correspondences'){
+  advice='위치를 비교하려면 정렬에 사용된 특징점이 5쌍 이상 필요합니다.';
+ }else if(!advice&&assessmentReason==='registration_error'){
+  advice='특징점의 번호와 위치가 두 사진에서 서로 맞는지 확인하세요.';
  }
  help.textContent=advice;help.hidden=!advice;
 }
 function analysisOptions(){
  const ranges=[['brightness',-60,60,'밝기'],['contrast',.5,2,'대비'],['threshold',5,100,'선 검출 임계값'],
-  ['modelThreshold',.1,50,'분할 임계값'],['minimum',5,2000,'최소 연결 영역'],['tolerance',0,15,'허용 거리'],['guideWidth',3,80,'주변 반폭']];
+  ['modelThreshold',.1,50,'분할 임계값'],['minimum',5,2000,'최소 연결 영역'],['tolerance',0,15,'허용 거리'],['guideWidth',3,80,'선에서 한쪽으로 살펴볼 거리']];
  const options={};
  for(const [id,low,high,label] of ranges){
   const field=$(id),value=Number(field.value);
@@ -344,14 +348,14 @@ $('analyze').onclick=async()=>{
  if($('photoAction').value!=='idle'){status('점 또는 영역 입력을 완료하세요.','error');return;}
  if(!files.reference||!files.current){status('이전 사진과 현재 사진을 모두 입력하세요.','error');return;}
  if(isManual()&&(points.reference.length<2||points.reference.length!==points.current.length)){
-  status('각 사진에 같은 수의 대응점을 2~10쌍 지정하세요.','error');return;
+  status('두 사진에 같은 수의 특징점을 2~10쌍 지정하세요.','error');return;
  }
  const {reference,current}=checkpoints;
  if((reference.length||current.length)&&(reference.length!==2||current.length!==2)){
-  status('두 사진에서 확인점 V1·V2를 각각 지정하거나 지우세요.','error');return;
+  status('두 사진에 고정점 V1·V2를 각각 찍거나 모두 지우세요.','error');return;
  }
  if($('crackRegion').value!=='all'&&!isManual()){
-  status('구간 분석은 수동 대응점을 지정한 뒤 실행하세요.','error');return;
+  status('구간을 분석하려면 두 사진에서 균열 위의 같은 곳을 순서대로 찍으세요.','error');return;
  }
  const reference_date=$('reference_date').value,current_date=$('current_date').value;
  if(reference_date&&current_date&&current_date<reference_date){status('현재 촬영 날짜는 이전 촬영 날짜보다 빠를 수 없습니다.','error');return;}

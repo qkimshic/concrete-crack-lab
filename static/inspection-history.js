@@ -84,15 +84,13 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
  function showDetail(entry) {
   const {metadata, metrics, registration} = entry.analysis;
   const verification = registration.verification;
-  const verificationLabels = {passed:'통과', failed:'미통과', not_set:'미지정'};
   const views = [
    ['위치', metadata.location || '미입력'],
    ['촬영 날짜', `${metadata.reference_date || '미입력'} → ${metadata.current_date || '미입력'}`],
    ['사진 파일', `${metadata.reference_file || '—'} → ${metadata.current_file || '—'}`],
-   ['정렬 확인', `${verificationLabels[verification?.status] || '미지정'} · 최대 오차 ${measurement(verification?.max_error_px, 'px')}`],
+   ['고정점 최대 오차', measurement(verification?.max_error_px,'px')],
    ['후보 면적', `${measurement(metrics.reference_area_px2,'px²')} → ${measurement(metrics.current_area_px2,'px²')}`],
    ['중심선 검출 길이', `${measurement(metrics.reference_length_px,'px')} → ${measurement(metrics.current_length_px,'px')}`],
-   ['신규 / 미검출 후보 길이', `${measurement(metrics.new_candidate_length_px,'px')} / ${measurement(metrics.missing_candidate_length_px,'px')}`],
    ['다음 조치', entry.next_action || '미입력'],
    ['기록 저장 시각', new Date(entry.saved_at).toLocaleString('ko-KR')]
   ];

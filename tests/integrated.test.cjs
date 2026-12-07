@@ -44,7 +44,7 @@ const ready=async()=>{try{
  const reused=[controls[0],checkLocations[1]];
  const reusedFitPoint=await analyze(cv,image,image,full,perspective,null,{}, {reference:reused,current:reused});
  assert.equal(reusedFitPoint.registration.verification.reason,'reused_fit_point');
- await assert.rejects(analyze(cv,image,image,full,perspective,null,{}, {reference:checkLocations,current:[]}),/확인점을 각각 두 곳/);
+ await assert.rejects(analyze(cv,image,image,full,perspective,null,{}, {reference:checkLocations,current:[]}),/고정점을 각각 두 곳/);
 
  const lineDetail=(top,h)=>{
   const mask=new Uint8ClampedArray(h*4).fill(255);

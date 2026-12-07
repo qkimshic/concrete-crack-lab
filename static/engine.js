@@ -6,7 +6,7 @@ async function cvAnalyze(cv,refData,curData,o,manual,modelSegment,fine={},checkp
  const checks=prepareCheckpoints(checkpoints,ref,cur);
  const gray=a=>{const g=mat();cv.cvtColor(a,g,cv.COLOR_RGBA2GRAY);return g};
  const gr=gray(ref),gc=gray(cur);let p=[],q=[],flags=[],matches=0,H,median=null,manualSimilarity=false;
- if(manual){const n=manual.reference.length;if(n<2||n>10||manual.current.length!==n)throw Error('두 사진에 같은 개수의 대응점을 지정하세요.');p=manual.current.map(v=>[v[0]*cur.cols,v[1]*cur.rows]);q=manual.reference.map(v=>[v[0]*w,v[1]*h]);flags=Array(n).fill(1);matches=n;}
+ if(manual){const n=manual.reference.length;if(n<2||n>10||manual.current.length!==n)throw Error('두 사진에 같은 개수의 특징점을 지정하세요.');p=manual.current.map(v=>[v[0]*cur.cols,v[1]*cur.rows]);q=manual.reference.map(v=>[v[0]*w,v[1]*h]);flags=Array(n).fill(1);matches=n;}
  else{
  const orb=own(new cv.ORB());orb.setMaxFeatures(6000);orb.setFastThreshold(12);
  const kr=own(new cv.KeyPointVector()),kc=own(new cv.KeyPointVector()),dr=mat(),dc=mat(),empty=mat();
@@ -24,12 +24,12 @@ async function cvAnalyze(cv,refData,curData,o,manual,modelSegment,fine={},checkp
   seen.add(match.trainIdx);
   p.push(current);q.push(reference);
  }
- matches=p.length;if(matches<12)throw Error('신뢰할 매칭이 12쌍 미만입니다. 수동 정렬을 사용하세요.');
+ matches=p.length;if(matches<12)throw Error('자동 정렬에 사용할 특징점이 부족합니다. 두 사진에서 같은 곳을 직접 찍어 주세요.');
  }
  const hullArea=pts=>{let v=own(cv.matFromArray(pts.length,1,cv.CV_32FC2,pts.flat())),hull=mat();cv.convexHull(v,hull);return cv.contourArea(hull)};
  if(manual){
   const span=pts=>{let d=0;for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++)d=Math.max(d,Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1]));return d};
-  if(span(p)<Math.hypot(cur.cols,cur.rows)*.05||span(q)<Math.hypot(w,h)*.05)throw Error('대응점이 너무 가깝습니다. 서로 멀리 떨어진 같은 위치를 지정하세요.');
+  if(span(p)<Math.hypot(cur.cols,cur.rows)*.05||span(q)<Math.hypot(w,h)*.05)throw Error('특징점이 너무 가깝습니다. 서로 멀리 떨어진 같은 위치를 지정하세요.');
   manualSimilarity=p.length<4||hullArea(p)<cur.cols*cur.rows*.03||hullArea(q)<w*h*.03;
  }
  const pm=own(cv.matFromArray(p.length,1,cv.CV_32FC2,p.flat())),qm=own(cv.matFromArray(q.length,1,cv.CV_32FC2,q.flat())),inliers=mat();
@@ -49,22 +49,24 @@ async function cvAnalyze(cv,refData,curData,o,manual,modelSegment,fine={},checkp
     let candidate=[],sum=0;for(let k=0;k<p.length;k++){let d=Math.hypot(t[0]*p[k][0]+t[1]*p[k][1]+t[2]-q[k][0],t[3]*p[k][0]+t[4]*p[k][1]+t[5]-q[k][1]);if(d<=limit){candidate.push(k);sum+=d*d;}}
     if(candidate.length>best.length||(candidate.length===best.length&&sum<bestSum)){best=candidate;bestSum=sum;}
    }
-   if(best.length<Math.max(3,Math.ceil(p.length*.7)))throw Error('대응점 위치나 순서가 맞지 않습니다. 두 사진에서 같은 번호가 같은 지점을 가리키도록 다시 지정하세요.');
+   if(best.length<Math.max(3,Math.ceil(p.length*.7)))throw Error('특징점 위치나 순서가 맞지 않습니다. 두 사진에서 같은 번호가 같은 지점을 가리키도록 다시 지정하세요.');
    ids=best;flags=flags.map((_,i)=>ids.includes(i)?1:0);
   }
-  const values=fit(ids);if(!values.every(Number.isFinite)||Math.hypot(values[0],values[3])<1e-6)throw Error('대응점을 확인하세요.');
+  const values=fit(ids);if(!values.every(Number.isFinite)||Math.hypot(values[0],values[3])<1e-6)throw Error('특징점을 확인하세요.');
   H=own(cv.matFromArray(3,3,cv.CV_64FC1,values));
  }else H=own(cv.findHomography(pm,qm,(manual&&p.length===4)?0:cv.RANSAC,3,inliers));
  if(H.empty())throw Error('사진 정렬에 실패했습니다.');
  if(!manual||(!manualSimilarity&&p.length>4))flags=Array.from(inliers.data);
- if(manual&&flags.filter(Boolean).length<Math.max(4,Math.ceil(p.length*.6))&&!manualSimilarity)throw Error('대응점이 서로 맞지 않습니다. 같은 위치와 번호를 확인하세요.');
+ if(manual&&flags.filter(Boolean).length<Math.max(4,Math.ceil(p.length*.6))&&!manualSimilarity)throw Error('특징점이 서로 맞지 않습니다. 같은 위치와 번호를 확인하세요.');
  const hm=Array.from(H.data64F);const transform=([x,y])=>{let z=hm[6]*x+hm[7]*y+hm[8];return [(hm[0]*x+hm[1]*y+hm[2])/z,(hm[3]*x+hm[4]*y+hm[5])/z]};
- const errors=[],ip=[],iq=[];flags.forEach((f,i)=>{if(f){ip.push(p[i]);iq.push(q[i]);let t=transform(p[i]);errors.push(Math.hypot(t[0]-q[i][0],t[1]-q[i][1]))}});errors.sort((a,b)=>a-b);median=errors[Math.floor(errors.length/2)];
- if(manualSimilarity&&p.length>2&&Math.sqrt(errors.reduce((a,b)=>a+b*b,0)/errors.length)>Math.max(5,Math.hypot(w,h)*.03))throw Error('대응점 위치나 순서가 맞지 않습니다. 두 사진에서 같은 번호가 같은 지점을 가리키도록 다시 지정하세요.');
- if(manual&&!manualSimilarity&&(hullArea(ip)<cur.cols*cur.rows*.03||hullArea(iq)<w*h*.03))throw Error('원근 정렬에 사용된 대응점을 넓게 분산하거나 균열 위에 다시 지정하세요.');
- if(!manual&&(errors.length<10||median>2.5||hullArea(iq)<w*h*.03||(errors.length/matches<.08&&errors.length<20)))throw Error('정렬 신뢰도가 낮습니다. 수동 기준점을 사용하세요.');
+ const errors=[],ip=[],iq=[];flags.forEach((f,i)=>{if(f){ip.push(p[i]);iq.push(q[i]);let t=transform(p[i]);errors.push(Math.hypot(t[0]-q[i][0],t[1]-q[i][1]))}});errors.sort((a,b)=>a-b);
+ const middle=Math.floor(errors.length/2);
+ median=errors.length%2===0?(errors[middle-1]+errors[middle])/2:errors[middle];
+ if(manualSimilarity&&p.length>2&&Math.sqrt(errors.reduce((a,b)=>a+b*b,0)/errors.length)>Math.max(5,Math.hypot(w,h)*.03))throw Error('특징점 위치나 순서가 맞지 않습니다. 두 사진에서 같은 번호가 같은 지점을 가리키도록 다시 지정하세요.');
+ if(manual&&!manualSimilarity&&(hullArea(ip)<cur.cols*cur.rows*.03||hullArea(iq)<w*h*.03))throw Error('원근을 맞추려면 같은 면의 위아래와 좌우에 특징점을 나눠 찍으세요.');
+ if(!manual&&(errors.length<10||median>2.5||hullArea(iq)<w*h*.03||(errors.length/matches<.08&&errors.length<20)))throw Error('자동으로 두 사진의 위치를 맞추기 어렵습니다. 수동으로 특징점을 지정하세요.');
  const corners=[[0,0],[cur.cols,0],[cur.cols,cur.rows],[0,cur.rows]],den=corners.map(([x,y])=>hm[6]*x+hm[7]*y+hm[8]),corn=own(cv.matFromArray(4,1,cv.CV_32FC2,corners.map(transform).flat()));let ar=cv.contourArea(corn)/(w*h);
- if(!hm.every(Number.isFinite)||Math.min(...den)*Math.max(...den)<=0||!cv.isContourConvex(corn)||ar<.15||ar>6)throw Error('변환이 지나치게 왜곡되었습니다. 사진과 기준점을 확인하세요.');
+ if(!hm.every(Number.isFinite)||Math.min(...den)*Math.max(...den)<=0||!cv.isContourConvex(corn)||ar<.15||ar>6)throw Error('정렬한 사진이 크게 일그러졌습니다. 두 사진에서 특징점이 같은 곳에 찍혔는지 확인하세요.');
  const aligned=mat();cv.warpPerspective(cur,aligned,H,new cv.Size(w,h));
  const valid=mat(),white=own(new cv.Mat(cur.rows,cur.cols,cv.CV_8UC1,new cv.Scalar(255))),edge=own(cv.Mat.ones(3,3,cv.CV_8U));cv.warpPerspective(white,valid,H,new cv.Size(w,h),cv.INTER_NEAREST);cv.erode(valid,valid,edge);
  const overlap=cv.countNonZero(valid)/(w*h);if(overlap<.35)throw Error('공통 촬영 영역이 35% 미만입니다. 같은 벽면이 넓게 겹치도록 다시 촬영하세요.');
@@ -152,7 +154,7 @@ async function cvAnalyze(cv,refData,curData,o,manual,modelSegment,fine={},checkp
   cv.warpPerspective(currentRegion,mappedRegion,H,new cv.Size(w,h),cv.INTER_NEAREST);
   cv.bitwise_and(valid,regions[0],valid);cv.bitwise_and(valid,mappedRegion,valid);
  }
- const analysisArea=cv.countNonZero(valid);if(analysisArea<10)throw Error('두 사진의 지정 구간이 충분히 겹치지 않습니다. 대응점과 주변 폭을 확인하세요.');
+ const analysisArea=cv.countNonZero(valid);if(analysisArea<10)throw Error('두 사진의 지정 구간이 충분히 겹치지 않습니다. 특징점과 주변 폭을 확인하세요.');
  const mappedB=mat(),a=mat(),b=mat();
  cv.warpPerspective(baseB,mappedB,H,new cv.Size(w,h),cv.INTER_NEAREST);
  function projectDetectedPixels(source,destination){
@@ -235,7 +237,7 @@ async function cvAnalyze(cv,refData,curData,o,manual,modelSegment,fine={},checkp
  let addedA=0,addedB=0;
  for(let i=0;i<w*h;i++)if(valid.data[i]){if(detailA?.mask.data[i]&&!baseA.data[i])addedA++;if(mappedDetail.data[i]&&!mappedBase.data[i])addedB++;}
  const fineDetail=detailA||detailB?{reference:detailA?.record||null,current:detailB?.record||null,added_common_reference_px2:addedA,added_common_current_px2:addedB,mapping:'source_pixel_forward_raster',measurement:'union_masks_in_reference_common_region'}:null;
- const warnings=o.detector==='path'?[]:[o.detector==='unet'?'U-Net 분할 후보입니다. 가는 균열의 누락과 얼룩·그림자의 오검출을 확인하세요.':'명암 규칙으로 검출한 균열 후보입니다. 얼룩·그림자를 육안 확인하세요.'];if(o.guide)warnings.push(fineDetail?'선택한 분석 영역의 공통 부분만 측정합니다.':o.guideScope==='segment'?'첫 대응점과 마지막 대응점 사이의 지정 구간만 분석했습니다. 구간 밖과 주변 폭 밖의 균열은 측정에 포함되지 않습니다.':'대응점 주변에서만 균열 후보를 검출했습니다. 경로 밖 후보는 제외됩니다.');if(manualSimilarity)warnings.push('간단 정렬은 이동·회전·크기만 보정합니다. 원근 차이와 대응점 선택에 따른 오차를 확인하세요.');
+ const warnings=o.detector==='path'?[]:[o.detector==='unet'?'U-Net 분할 후보입니다. 가는 균열의 누락과 얼룩·그림자의 오검출을 확인하세요.':'명암 규칙으로 검출한 균열 후보입니다. 얼룩·그림자를 육안 확인하세요.'];if(o.guide)warnings.push(fineDetail?'선택한 분석 영역의 공통 부분만 측정합니다.':o.guideScope==='segment'?'첫 특징점과 마지막 특징점 사이의 지정 구간만 분석했습니다. 구간 밖과 주변 폭 밖의 균열은 측정에 포함되지 않습니다.':'특징점 주변에서만 균열 후보를 검출했습니다. 경로 밖 후보는 제외됩니다.');if(manualSimilarity)warnings.push('간단 정렬은 이동·회전·크기만 보정합니다. 원근 차이와 특징점 선택에 따른 오차를 확인하세요.');
  const vis=own(new cv.Mat(Math.max(h,cur.rows),w+cur.cols,cv.CV_8UC4,new cv.Scalar(230,230,230,255))),roi1=own(vis.roi(new cv.Rect(0,0,w,h))),roi2=own(vis.roi(new cv.Rect(w,0,cur.cols,cur.rows)));ref.copyTo(roi1);cur.copyTo(roi2);
  let shown=0;for(let i=0;i<p.length&&shown<60;i++){
   if(!manual&&!flags[i])continue;shown++;const color=flags[i]?new cv.Scalar(65,200,105,255):new cv.Scalar(220,60,50,255);
@@ -271,12 +273,12 @@ function prepareCheckpoints(checkpoints,ref,cur){
  const read=(points,image)=>{
   if(!Array.isArray(points)||points.length!==2||points.some(point=>
    !Array.isArray(point)||point.length!==2||point.some(value=>!Number.isFinite(value)||value<0||value>=1)
-  ))throw Error('두 사진에 확인점을 각각 두 곳 지정하세요.');
+  ))throw Error('두 사진에 고정점을 각각 두 곳 지정하세요.');
   return points.map(([x,y])=>[x*image.cols,y*image.rows]);
  };
  const reference=read(checkpoints.reference,ref),current=read(checkpoints.current,cur);
  if(nearCheckPoint(reference[0],[reference[1]])||nearCheckPoint(current[0],[current[1]])){
-  throw Error('확인점은 서로 떨어진 두 곳을 선택하세요.');
+  throw Error('고정점은 서로 떨어진 두 곳을 선택하세요.');
  }
  return {reference,current};
 }
