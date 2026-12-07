@@ -267,22 +267,9 @@ function display(){
  const scope=result.segmentation.fine_detail?'가는 균열 포함':comparison.scope==='segment'?'지정 구간':'대응점 주변';
  $('scopeSummary').textContent=`${scope} · 공통 분석 ${comparison.analysis_area_px2.toLocaleString()}px²`;
 
- const reasonLabels={
-  similarity_only:'원근 정렬 필요',
-  few_correspondences:'유효 대응점 부족',
-  registration_error:'정렬 잔차 큼',
-  checkpoint_failed:'정렬 확인점 검증 실패',
-  missing_baseline:'한쪽 이상에서 균열 후보 미검출'
- };
- const decision=assessment.status==='withheld'
-  ?`변화 판단 보류 · ${reasonLabels[assessment.reason]}`
-  :`${assessment.status==='review'?'변화 후보 확인 필요':'허용 범위 밖 변화 후보 없음'} · 허용 거리 ${assessment.applied_tolerance_px}px · 최소 구간 ${assessment.minimum_segment_length_px}px`;
- $('changeSummary').textContent=decision;
  displayVerification(r.verification,assessment.reason);
  const number=value=>value===null?'—':value.toLocaleString(undefined,{maximumFractionDigits:2});
  $('stats').replaceChildren(
-  metric('신규 후보 길이',number(m.new_candidate_length_px),'px'),
-  metric('미검출 후보 길이',number(m.missing_candidate_length_px),'px'),
   metric('정렬 잔차 중앙값',r.median_error_px===null?'—':r.median_error_px.toFixed(2),'px · 대응점 기준')
  );
  const rows=[
@@ -293,7 +280,7 @@ function display(){
   const tr=document.createElement('tr');
   row.forEach((value,i)=>{
    const td=document.createElement('td');
-   td.textContent=i===0?value:i===3&&assessment.status==='withheld'?'—':`${i===3&&value>0?'+':''}${number(value)}`;
+   td.textContent=i===0?value:`${i===3&&value>0?'+':''}${number(value)}`;
    tr.append(td);
   });
   return tr;
