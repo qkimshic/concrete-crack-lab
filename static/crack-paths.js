@@ -20,8 +20,9 @@ const CrackPaths = (() => {
 
     const mask = new Uint8Array(width * height);
     const strokes = [];
-    const searchRadius = 6;
     for (const path of guide.paths) {
+      const searchRadius = path.searchRadius ?? 6;
+      const pathThreshold = threshold * (path.thresholdScale ?? 1);
       const scan = [];
       for (let i = 1; i < path.points.length; i++) {
         const [x, y] = path.points[i-1], [endX, endY] = path.points[i];
@@ -45,7 +46,9 @@ const CrackPaths = (() => {
           const shoulder = path.width + 1;
           const left = (profile(offset-shoulder) + profile(offset-shoulder-2))/2;
           const right = (profile(offset+shoulder) + profile(offset+shoulder+2))/2;
-          const contrast = Math.min(left,right) - value;
+          const slope = path.compensateGradient ? (right-left) / (2*(shoulder+1)) : 0;
+          const background = path.compensateGradient ? (left+right)/2 : Math.min(left,right);
+          const contrast = background - value;
           const strength = Math.min(contrast, 45) - .9 * Math.abs(offset);
           const prev = rows[i-1];
           let score = strength, parent = 0;
@@ -60,9 +63,9 @@ const CrackPaths = (() => {
           }
           const cutoff = value + .52 * contrast;
           let low = offset, high = offset;
-          while (low > offset-path.width && profile(low-1) <= cutoff) low--;
-          while (high < offset+path.width && profile(high+1) <= cutoff) high++;
-          const usable = contrast >= threshold && high-low+1 <= path.width &&
+          while (low > offset-path.width && profile(low-1)-slope*(low-1-offset) <= cutoff) low--;
+          while (high < offset+path.width && profile(high+1)-slope*(high+1-offset) <= cutoff) high++;
+          const usable = contrast >= pathThreshold && high-low+1 <= path.width &&
             !excluded(x-ty*offset, y+tx*offset);
           row.push({offset,low,high,usable,score,parent});
         }

@@ -4,6 +4,7 @@ const checkpoints={reference:[],current:[]};
 const photoKeys=['reference','current'];
 const captureDateIds=['reference_date','current_date'];
 let result=null,revision=0,busy=false,activeView='overlay';
+let activePathGuide=null;
 const resultImageUrls=new Map();
 const photoRequests={reference:0,current:0};
 const microRegions={reference:null,current:null},regionStarts={reference:null,current:null};
@@ -90,7 +91,7 @@ function setCaptureDate(id,value=''){
 function clearPhoto(key){
  syncFileSelection(key,null);
  delete files[key];delete photos[key];points[key]=[];microRegions[key]=null;regionStarts[key]=null;
- updatePathOption(false);clearCheckpoints();
+ updatePathOption(null);clearCheckpoints();
  $(canvasIds[key]).style.display='none';
  $(key==='reference'?'refName':'curName').textContent='';
  invalidate();renderPhotos();
@@ -115,10 +116,10 @@ async function load(key,file){
   if(request!==photoRequests[key])return;
   files[key]=file;photos[key]=image;syncFileSelection(key,file);
   points[key]=[];microRegions[key]=null;regionStarts[key]=null;
-  updatePathOption(false);clearCheckpoints();invalidate();
+  updatePathOption(null);clearCheckpoints();invalidate();
   showPhotoInfo(key,file,image);renderPhotos();
   status('사진 입력 완료.');
-  refreshBeamPathOption();
+  refreshPathOption();
   return true;
  }catch{
   if(request===photoRequests[key]){clearPhoto(key);status('이미지를 읽을 수 없습니다.','error');}
@@ -167,31 +168,33 @@ for(const id of captureDateIds){
  syncCaptureDate(input);
  input.oninput=()=>{syncCaptureDate(input);invalidate();};
 }
-function updatePathOption(available){
+function updatePathOption(guide){
+ activePathGuide=guide;
  const option=$('detector').querySelector('[value="path"]');
- option.hidden=!available;option.disabled=!available;
- if(!available&&$('detector').value==='path')$('detector').value='unet';
+ option.hidden=!guide;option.disabled=!guide;
+ if(!guide&&$('detector').value==='path')$('detector').value='unet';
  detectorControls();
 }
-async function refreshBeamPathOption(){
- const selected=beamPathGuide.photos.map(({key,size})=>{
-  const file=files[key];
-  return file?.size===size?file:null;
- });
- if(selected.some(file=>!file)||!globalThis.crypto?.subtle)return;
+async function refreshPathOption(){
+ const selected={reference:files.reference,current:files.current};
+ const candidates=crackPathGuides.filter(({photos})=>photos.every(({key,signatures})=>
+  signatures.some(({size})=>selected[key]?.size===size)));
+ if(!candidates.length||!globalThis.crypto?.subtle)return;
+ const hashes={};
  try{
-  const matches=await Promise.all(beamPathGuide.photos.map(async ({sha256},index)=>{
-   const bytes=await selected[index].arrayBuffer();
+  await Promise.all(photoKeys.map(async key=>{
+   const bytes=await selected[key].arrayBuffer();
    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
-   const hex=Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('');
-   return hex===sha256;
+   hashes[key]=Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('');
   }));
-  if(matches.every(Boolean)&&beamPathGuide.photos.every(({key},index)=>files[key]===selected[index])){
-   updatePathOption(true);
-  }
  }catch{
-  // The optional image-specific guide is unavailable when the files cannot be verified.
+  return;
  }
+ if(!photoKeys.every(key=>files[key]===selected[key]))return;
+ const guide=candidates.find(({photos})=>photos.every(({key,signatures})=>{
+  return signatures.some(({sha256})=>sha256===hashes[key]);
+ }));
+ if(guide)updatePathOption(guide);
 }
 function detectorControls(){
  const usingPath=$('detector').value==='path';
@@ -206,7 +209,7 @@ function detectorControls(){
 }
 $('detector').onchange=()=>{
  if($('detector').value==='path'){
-  for(const [id,value] of Object.entries(beamPathGuide.settings)){
+  for(const [id,value] of Object.entries(activePathGuide.settings)){
    $(id).value=value;
    if($(id+'Val'))$(id+'Val').textContent=value;
   }
@@ -330,7 +333,7 @@ function analysisOptions(){
  }
  options.detector=$('detector').value;
  if(options.detector==='path'){
-  options.crackGuides=Object.fromEntries(beamPathGuide.photos.map(item=>[item.key,item.crackGuide]));
+  options.crackGuides=Object.fromEntries(activePathGuide.photos.map(({key,crackGuide})=>[key,crackGuide]));
  }
  options.refine=options.detector==='unet'&&$('refine').checked;
  options.guide=$('crackRegion').value!=='all';

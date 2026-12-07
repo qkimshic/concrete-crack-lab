@@ -155,13 +155,18 @@ async function cvAnalyze(cv,refData,curData,o,manual,modelSegment,fine={},checkp
  const analysisArea=cv.countNonZero(valid);if(analysisArea<10)throw Error('두 사진의 지정 구간이 충분히 겹치지 않습니다. 대응점과 주변 폭을 확인하세요.');
  const mappedB=mat(),a=mat(),b=mat();
  cv.warpPerspective(baseB,mappedB,H,new cv.Size(w,h),cv.INTER_NEAREST);
+ function projectDetectedPixels(source,destination){
+  for(let y=0;y<source.rows;y++)for(let x=0;x<source.cols;x++)if(source.data[y*source.cols+x]){
+   const t=transform([x,y]),xx=Math.round(t[0]),yy=Math.round(t[1]);
+   if(Number.isFinite(xx)&&Number.isFinite(yy)&&xx>=0&&xx<w&&yy>=0&&yy<h)destination.data[yy*w+xx]=255;
+  }
+ }
+ // A narrow path can fall between destination samples when shrinking by more than half.
+ if(o.crackGuides&&factor<.5)projectDetectedPixels(baseB,mappedB);
  const mappedBase=mat();mappedB.copyTo(mappedBase);
  const mappedDetail=own(new cv.Mat.zeros(h,w,cv.CV_8UC1));
  if(detailB){
-  for(let y=0;y<cur.rows;y++)for(let x=0;x<cur.cols;x++)if(detailB.mask.data[y*cur.cols+x]){
-   const t=transform([x,y]),xx=Math.round(t[0]),yy=Math.round(t[1]);
-   if(Number.isFinite(xx)&&Number.isFinite(yy)&&xx>=0&&xx<w&&yy>=0&&yy<h)mappedDetail.data[yy*w+xx]=255;
-  }
+  projectDetectedPixels(detailB.mask,mappedDetail);
   cv.bitwise_or(mappedB,mappedDetail,mappedB);
  }
  cv.bitwise_and(fullA,valid,a);
