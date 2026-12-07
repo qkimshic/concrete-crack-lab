@@ -56,12 +56,6 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
   searchPhoto(file);
  };
  document.getElementById('clearQuery').onclick=()=>{clearPhoto();render();};
- const statusLabels = {
-  withheld: '판단 보류',
-  review: '변화 후보 확인 필요',
-  none_detected: '허용 범위 밖 변화 후보 없음'
- };
-
  function read() {
   const records = JSON.parse(localStorage.getItem(storageKey) || '[]');
   if (!Array.isArray(records) || records.some(record => !record || typeof record.id !== 'string' ||
@@ -88,14 +82,13 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
  }
 
  function showDetail(entry) {
-  const {metadata, comparison, metrics, registration} = entry.analysis;
+  const {metadata, metrics, registration} = entry.analysis;
   const verification = registration.verification;
   const verificationLabels = {passed:'통과', failed:'미통과', not_set:'미지정'};
   const views = [
    ['위치', metadata.location || '미입력'],
    ['촬영 날짜', `${metadata.reference_date || '미입력'} → ${metadata.current_date || '미입력'}`],
    ['사진 파일', `${metadata.reference_file || '—'} → ${metadata.current_file || '—'}`],
-   ['판정', statusLabels[comparison.assessment.status] || '—'],
    ['정렬 확인', `${verificationLabels[verification?.status] || '미지정'} · 최대 오차 ${measurement(verification?.max_error_px, 'px')}`],
    ['후보 면적', `${measurement(metrics.reference_area_px2,'px²')} → ${measurement(metrics.current_area_px2,'px²')}`],
    ['중심선 검출 길이', `${measurement(metrics.reference_length_px,'px')} → ${measurement(metrics.current_length_px,'px')}`],
@@ -202,7 +195,6 @@ function initializeInspectionHistory(getResult, download, getFiles, usePair) {
    button.type = 'button';
    button.append(element('strong', entry.crack_id),
     element('span', entry.analysis.metadata.location || '위치 미입력'),
-    element('span', statusLabels[entry.analysis.comparison.assessment.status] || '—'),
     element('span', entry.analysis.metadata.current_date || `저장 ${date(entry)}`));
    button.onclick = () => {
     selectedId = entry.id;
